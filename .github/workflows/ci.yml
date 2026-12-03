@@ -24,3 +24,31 @@ jobs:
             reports/extension-alignment.json
           if-no-files-found: error
           retention-days: 14
+
+  publish-preview:
+    if: github.event_name == 'push' && github.ref == 'refs/tags/v0.1.1'
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: browser-extension
+          path: release-build
+      - name: Publish verified extension and checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd release-build/dist/site
+          test "v$(unzip -p browser-extension.zip browser-extension/manifest.json | jq -r .version)" = "$GITHUB_REF_NAME"
+          sha256sum browser-extension.zip > SHA256SUMS
+          test "$(cut -d ' ' -f 1 SHA256SUMS)" = "$(jq -r .archiveSha256 ../../reports/extension-alignment.json)"
+          gh release create "$GITHUB_REF_NAME" browser-extension.zip SHA256SUMS \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease \
+            --title "$GITHUB_REF_NAME · 余音" \
+            --notes-file "$GITHUB_WORKSPACE/docs/releases/$GITHUB_REF_NAME.md"

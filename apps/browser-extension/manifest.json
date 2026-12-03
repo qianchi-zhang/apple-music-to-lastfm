@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Apple Music Scrobbler",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "逐步连接自己的 Cloudflare、Apple Music 和 Last.fm，自动记录听过的歌。",
   "minimum_chrome_version": "103",
   "permissions": ["activeTab", "scripting", "storage"],

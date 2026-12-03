@@ -133,7 +133,7 @@ export default {
       return json({
         ok: true,
         service: "apple-music-scrobbler",
-        version: "0.1.0",
+        version: "0.1.1",
         baseline: "0.3.49",
         capabilities: { lastfm_extension_auth: true },
       });

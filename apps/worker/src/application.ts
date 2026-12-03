@@ -68,7 +68,7 @@ export class Application {
         return json({
           ok: true,
           service: "apple-music-scrobbler",
-          version: "0.1.0",
+          version: "0.1.1",
           baseline: "0.3.49",
         });
       if (path === "/api/v1/profile" && request.method === "GET")

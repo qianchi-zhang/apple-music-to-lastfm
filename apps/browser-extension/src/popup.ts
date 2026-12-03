@@ -96,7 +96,7 @@ button.addEventListener("click", async () => {
         ? error.message
         : "backend_error";
     show(errors[code], "error");
-    diagnostic.textContent = "诊断代码：" + code + " · 连接助手 0.1.0";
+    diagnostic.textContent = "诊断代码：" + code + " · 连接助手 0.1.1";
   } finally {
     button.disabled = false;
     check.disabled = false;
@@ -137,7 +137,7 @@ check.addEventListener("click", async () => {
         ? error.message
         : "capture_failed";
     show(errors[code], "error");
-    diagnostic.textContent = "诊断代码：" + code + " · 连接助手 0.1.0";
+    diagnostic.textContent = "诊断代码：" + code + " · 连接助手 0.1.1";
   } finally {
     check.disabled = false;
     button.disabled = false;

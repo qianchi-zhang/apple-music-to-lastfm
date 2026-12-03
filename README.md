@@ -12,7 +12,7 @@ Apple Music 没有内置连接 Last.fm 的功能。我们想在照常听歌的�
 
 | 获取方式          | 记录算法                                       | 下载或构建                                                                                                                                                                                                                                                 |
 | ----------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 公开预览版 v0.1.0 | 0.3.111                                        | 在[发布页](https://github.com/qianchi-zhang/apple-music-to-lastfm/releases/tag/v0.1.0)下载 `browser-extension.zip`。                                                                                                                                       |
+| 公开预览版 v0.1.1 | 0.3.128                                        | 在[发布页](https://github.com/qianchi-zhang/apple-music-to-lastfm/releases/tag/v0.1.1)下载 `browser-extension.zip`。                                                                                                                                       |
 | main 开发版       | [0.3.128](docs/algorithm-alignment-0.3.128.md) | 打开 [main 分支的检查记录](https://github.com/qianchi-zhang/apple-music-to-lastfm/actions/workflows/ci.yml?query=branch%3Amain)，选取对应的成功运行，登录 GitHub 下载 `browser-extension` 产物。先解压外层归档，再解压其中的安装包。也可按下文从源码构建。 |
 
 ## 开始记录
