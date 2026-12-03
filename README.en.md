@@ -1,8 +1,8 @@
 <p align="center"><img src="apps/browser-extension/assets/brand-icon-128.png" width="80" height="80" alt=""></p>
 
-<h1 align="center">Apple Music to Last.fm · 余音</h1>
+<h1 align="center">Aftertone · 余音</h1>
 
-<p align="center">Listen on Apple Music. Keep your listening history on Last.fm.</p>
+<p align="center">Keep a Last.fm history of the music you play on Apple Music.</p>
 <p align="center"><a href="README.md">简体中文</a> · <strong>English</strong></p>
 <p align="center"><a href="https://github.com/qianchi-zhang/apple-music-to-lastfm/releases">Download the extension</a> · <a href="#get-started">Get started</a> · <a href="docs/data-and-privacy.md">Data and privacy (中文)</a></p>
 

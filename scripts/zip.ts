@@ -4,7 +4,7 @@ export function zipFiles(files: { name: string; data: Buffer }[]): Buffer {
     central: Buffer[] = [];
   let offset = 0;
   for (const file of files) {
-    if (!/^[a-z0-9./-]+$/i.test(file.name) || file.name.includes(".."))
+    if (!/^[a-z0-9._/-]+$/i.test(file.name) || file.name.includes(".."))
       throw Error("Invalid archive name");
     const name = Buffer.from(file.name);
     let crc = 0xffffffff;

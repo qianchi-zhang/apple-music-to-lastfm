@@ -102,7 +102,7 @@ async function main() {
   });
   try {
     console.log(
-      "Apple Music Scrobbler · 独立部署\n服务和播放记录放在你选择的 Cloudflare 账户。自动记录默认关闭。\n",
+      "余音 · 独立部署\n服务和播放记录放在你选择的 Cloudflare 账户。自动记录默认关闭。\n",
     );
     const savedText = await readOptional(statePath);
     let state = savedText

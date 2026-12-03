@@ -1,6 +1,6 @@
 <p align="center"><img src="apps/browser-extension/assets/brand-icon-128.png" width="80" height="80" alt=""></p>
 
-<h1 align="center">Apple Music to Last.fm · 余音</h1>
+<h1 align="center">余音 · Aftertone</h1>
 
 <p align="center">在 Apple Music 听歌，在 Last.fm 留下自己的聆听历史。</p>
 <p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a></p>

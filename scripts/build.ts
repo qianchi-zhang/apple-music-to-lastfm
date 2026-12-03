@@ -1,4 +1,5 @@
 import "./production-runtime";
+import { dirname } from "node:path";
 import {
   extensionIcons,
   extensionAssetFiles,
@@ -27,6 +28,16 @@ await build({
   target: "chrome103",
   outfile: "dist/browser-extension/popup.js",
 });
+const localeFiles = ["en", "zh_CN", "zh_TW"].map(
+  (locale) => `_locales/${locale}/messages.json`,
+);
+for (const file of localeFiles) {
+  await mkdir(dirname("dist/browser-extension/" + file), { recursive: true });
+  await copyFile(
+    "apps/browser-extension/" + file,
+    "dist/browser-extension/" + file,
+  );
+}
 for (const file of ["manifest.json", "popup.html", "popup.css"])
   await copyFile(
     "apps/browser-extension/" + file,
@@ -112,6 +123,7 @@ await writeFile(
         "LICENSE",
         "OpenCC-LICENSE.txt",
         ...extensionAssetFiles,
+        ...localeFiles,
       ].map(async (name) => ({
         name: "browser-extension/" + name,
         data: await readFile("dist/browser-extension/" + name),

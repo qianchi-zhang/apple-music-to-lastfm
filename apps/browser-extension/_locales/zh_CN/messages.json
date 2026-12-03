@@ -1,0 +1,11 @@
+{
+  "appName": {
+    "message": "余音"
+  },
+  "appDescription": {
+    "message": "把 Apple Music 播放的歌曲记录到 Last.fm。"
+  },
+  "openApp": {
+    "message": "打开余音"
+  }
+}

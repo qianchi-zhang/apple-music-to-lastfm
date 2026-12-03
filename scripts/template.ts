@@ -63,7 +63,7 @@ await writeFile(
 );
 await writeFile(
   output + "/README.md",
-  `# Apple Music Scrobbler 安装模板\n\n此目录用于 Cloudflare 官方网页部署。个人服务默认暂停，完成 Apple Music 和 Last.fm 连接后在 /setup 开启记录。STATUS_AUTH_KEY 使用安装页面生成并自行保存的管理钥匙。\n\n本项目基于 aScrobble 修复代码重构，采用随附 GPL-3.0 许可证；来源和基线说明见 docs/BASELINE.md。安装模板不含维护者的账户或音乐凭据。\n\n模板尚需在 Cloudflare 官方安装流程实测；生成本目录不会公开代码或部署服务。\n`,
+  `# 余音 安装模板\n\n此目录用于 Cloudflare 官方网页部署。个人服务默认暂停，完成 Apple Music 和 Last.fm 连接后在 /setup 开启记录。STATUS_AUTH_KEY 使用安装页面生成并自行保存的管理钥匙。\n\n本项目基于 aScrobble 修复代码重构，采用随附 GPL-3.0 许可证；来源和基线说明见 docs/BASELINE.md。安装模板不含维护者的账户或音乐凭据。\n\n模板尚需在 Cloudflare 官方安装流程实测；生成本目录不会公开代码或部署服务。\n`,
 );
 console.log(
   "Prepared " + output + " for review. Nothing published or deployed.",
