@@ -180,7 +180,7 @@ async function artwork(id: string) {
   return response.json();
 }
 
-it("runs the pinned 0.3.111 source and its adapter in workerd without changing recording state", async () => {
+it("runs the pinned 0.3.128 source and its adapter in workerd without changing recording state", async () => {
   scenario = "public";
   await seed(numericId, false);
   const before = await snapshot();
@@ -188,7 +188,7 @@ it("runs the pinned 0.3.111 source and its adapter in workerd without changing r
     await runtime!.dispatchFetch("https://runtime.test/__pinned_health")
   ).json();
   expect(pinned).toMatchObject({
-    version: "0.3.111",
+    version: "0.3.128",
     diagnostic_flight_recorder: true,
     durable_alarm: true,
   });
@@ -196,9 +196,9 @@ it("runs the pinned 0.3.111 source and its adapter in workerd without changing r
     await runtime!.dispatchFetch("https://runtime.test/health")
   ).json();
   expect(adapter).toMatchObject({
-    version: "0.3.111",
+    version: "0.3.128",
     algorithm_sha256:
-      "531b2090c8a640c059cf0f713c53192099ee3a9da1f25243df39622ada3a2794",
+      "9b696e40e06b2c01691e15a66bcaa2e0c8888b5c9302f0bae665ae0e8dc463ba",
     capabilities: { apple_artwork_runtime: "workerd-manual-v1" },
   });
   expect(requests).toEqual([]);

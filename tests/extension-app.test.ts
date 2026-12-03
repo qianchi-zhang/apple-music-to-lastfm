@@ -85,9 +85,9 @@ async function launch(
     },
     runtime: {
       enabled: options.enabled ?? false,
-      algorithm_version: "0.3.111",
+      algorithm_version: "0.3.128",
       algorithm_sha256:
-        "531b2090c8a640c059cf0f713c53192099ee3a9da1f25243df39622ada3a2794",
+        "9b696e40e06b2c01691e15a66bcaa2e0c8888b5c9302f0bae665ae0e8dc463ba",
       last_run_iso: null,
       next_run_ms: null,
       pending_identity: 0,
@@ -155,9 +155,9 @@ async function launch(
         throw Error("Unexpected test destination");
       if (destination.pathname === "/health")
         return Response.json({
-          version: "0.3.111",
+          version: "0.3.128",
           algorithm_sha256:
-            "531b2090c8a640c059cf0f713c53192099ee3a9da1f25243df39622ada3a2794",
+            "9b696e40e06b2c01691e15a66bcaa2e0c8888b5c9302f0bae665ae0e8dc463ba",
         });
       if (destination.pathname === "/api/v1/connections")
         return Response.json(fixture.connections);

@@ -1022,7 +1022,7 @@ const legacyCache = {
   async put(key, value) { migratedCacheWrites.push({ key, value }); }
 };
 const migratedIdentity = await api.resolveMusicBrainzIdentity(qinghuaApple[0], qinghuaApple, legacyCache);
-if (!migratedIdentity?.version_attributes?.live || !migratedCacheWrites.some(({ key }) => key.includes("musicbrainz-identity:v23:"))) {
+if (!migratedIdentity?.version_attributes?.live || !migratedCacheWrites.some(({ key }) => key.includes("musicbrainz-identity:v25:"))) {
   throw new Error("Positive MusicBrainz identity cache was not safely migrated");
 }
 

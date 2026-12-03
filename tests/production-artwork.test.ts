@@ -180,9 +180,9 @@ it("advertises source artwork support independently of the unchanged production 
   expect(await health.json()).toEqual({
     ok: true,
     service: "apple-music-scrobbler",
-    version: "0.3.111",
+    version: "0.3.128",
     algorithm_sha256:
-      "531b2090c8a640c059cf0f713c53192099ee3a9da1f25243df39622ada3a2794",
+      "9b696e40e06b2c01691e15a66bcaa2e0c8888b5c9302f0bae665ae0e8dc463ba",
     capabilities: {
       lastfm_extension_auth: true,
       apple_source_artwork: true,

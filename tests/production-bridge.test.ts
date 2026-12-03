@@ -216,7 +216,7 @@ it("start establishes a baseline; production alarm submits only subsequent playb
   expect(x.counts().appleReads).toBe(before);
   expect(x.counts().alarm).toBe(null);
   const result = (await (await x.call("/api/v1/recording")).json()) as any;
-  expect(result.algorithm_version).toBe("0.3.111");
+  expect(result.algorithm_version).toBe("0.3.128");
   expect(result.records[0].track).toBe("Track new");
 });
 it("validates Apple with the same production history reader as main", async () => {
@@ -450,7 +450,7 @@ it("new public entrypoint requires auth and health reports the pinned identity w
     new Request("https://fixture.test/health"),
     x.env,
   );
-  expect(((await h.json()) as any).version).toBe("0.3.111");
+  expect(((await h.json()) as any).version).toBe("0.3.128");
   expect(
     (
       await x.worker.fetch(

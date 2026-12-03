@@ -1,4 +1,4 @@
-import { algorithmVersion, previousAlgorithm } from "./algorithm-release";
+import { algorithmVersion, upgradeableAlgorithms } from "./algorithm-release";
 
 /** Fixed-origin API client. Tokens stay in the calling page's memory. */
 export interface InstallState {
@@ -220,7 +220,9 @@ export class Cloudflare {
       !ownedText("INSTALLATION_ID", s.marker) ||
       !(
         ownedText("INSTALLER_ALGORITHM", algorithmVersion) ||
-        ownedText("INSTALLER_ALGORITHM", previousAlgorithm.version)
+        upgradeableAlgorithms.some(({ version }) =>
+          ownedText("INSTALLER_ALGORITHM", version),
+        )
       ) ||
       !ownedText("DEPLOYMENT_ACCOUNT_ID", s.account) ||
       !ownedText("DEPLOYMENT_WORKER_NAME", s.name) ||

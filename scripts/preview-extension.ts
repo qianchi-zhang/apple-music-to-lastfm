@@ -47,8 +47,8 @@ function previewRuntime(worker: string) {
   const sourceArtwork = mode === 'apple-artwork';
   const ledger = mode === 'ledger' || sourceArtwork || mode === 'upgrade';
   const sample = ['connected', 'ready', 'lastfm', 'ledger', 'apple-artwork', 'apple', 'application', 'upgrade'].includes(mode);
-  let backendVersion=mode==='upgrade'?'0.3.106':'0.3.111';
-  let backendHash=mode==='upgrade'?'92ce26f40fb253dbd98a4a9d9a1469847060b0d186d36beefaa99f170ec2ebe5':'531b2090c8a640c059cf0f713c53192099ee3a9da1f25243df39622ada3a2794';
+  let backendVersion=mode==='upgrade'?'0.3.106':'0.3.128';
+  let backendHash=mode==='upgrade'?'92ce26f40fb253dbd98a4a9d9a1469847060b0d186d36beefaa99f170ec2ebe5':'9b696e40e06b2c01691e15a66bcaa2e0c8888b5c9302f0bae665ae0e8dc463ba';
   const store = {};
   if(['light','dark','system'].includes(params.get('theme'))) store['theme-preference:v1'] = params.get('theme');
   if(sample) store.installation = {
@@ -123,7 +123,7 @@ function previewRuntime(worker: string) {
         if(method==='POST') {namespace={id:'44444444444444444444444444444444',title:JSON.parse(options.body).title};return ok(namespace);}
         return ok(namespace?[namespace]:[]);
       }
-      if(/\\/workers\\/scripts\\/ams-[a-f0-9]{24}$/.test(path)&&method==='PUT'){installed=true;backendVersion='0.3.111';backendHash='531b2090c8a640c059cf0f713c53192099ee3a9da1f25243df39622ada3a2794';return ok({id:'preview-worker'});}
+      if(/\\/workers\\/scripts\\/ams-[a-f0-9]{24}$/.test(path)&&method==='PUT'){installed=true;backendVersion='0.3.128';backendHash='9b696e40e06b2c01691e15a66bcaa2e0c8888b5c9302f0bae665ae0e8dc463ba';return ok({id:'preview-worker'});}
       if(path.endsWith('/subdomain')&&method==='POST')return ok({enabled:true});
       return json({success:false,error:'unknown_preview_route'},404);
     }

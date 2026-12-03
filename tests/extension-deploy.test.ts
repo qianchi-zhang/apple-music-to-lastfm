@@ -29,7 +29,7 @@ function harness(existing = false, foreign = false) {
             success: true,
             result: {
               bindings: [
-                { name: "INSTALLER_ALGORITHM", text: "0.3.111" },
+                { name: "INSTALLER_ALGORITHM", text: "0.3.128" },
                 {
                   name: "INSTALLATION_ID",
                   text: foreign ? "other" : initial.marker,
@@ -64,7 +64,7 @@ function harness(existing = false, foreign = false) {
       expect(meta.bindings).toContainEqual({
         type: "plain_text",
         name: "INSTALLER_ALGORITHM",
-        text: "0.3.111",
+        text: "0.3.128",
       });
     }
     return Response.json({ success: true, result: {} });
@@ -222,7 +222,7 @@ function updateSettings() {
     limits: { cpu_ms: 50 },
     bindings: [
       { type: "plain_text", name: "INSTALLATION_ID", text: initial.marker },
-      { type: "plain_text", name: "INSTALLER_ALGORITHM", text: "0.3.111" },
+      { type: "plain_text", name: "INSTALLER_ALGORITHM", text: "0.3.128" },
       {
         type: "plain_text",
         name: "DEPLOYMENT_ACCOUNT_ID",
@@ -300,7 +300,7 @@ it("updates only the owned Worker code and release marker while strictly inherit
     limits: settings.limits,
     bindings: settings.bindings.map(({ name }) =>
       name === "INSTALLER_ALGORITHM"
-        ? { name, type: "plain_text", text: "0.3.111" }
+        ? { name, type: "plain_text", text: "0.3.128" }
         : { name, type: "inherit" },
     ),
   });
@@ -345,7 +345,7 @@ it("upgrades an owned 0.3.106 installation in place while preserving every priva
   expect(metadata.bindings).toEqual(
     settings.bindings.map(({ name }) =>
       name === "INSTALLER_ALGORITHM"
-        ? { name, type: "plain_text", text: "0.3.111" }
+        ? { name, type: "plain_text", text: "0.3.128" }
         : { name, type: "inherit" },
     ),
   );

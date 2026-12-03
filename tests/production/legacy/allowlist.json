@@ -29,5 +29,6 @@
   "test-artist-identity-display.mjs",
   "test-remove-history-mapping.mjs",
   "test-historical-mapping.mjs",
-  "test-crowd-single-native.mjs"
+  "test-crowd-single-native.mjs",
+  "test-verified-native-display.mjs"
 ]

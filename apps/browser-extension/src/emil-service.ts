@@ -2,7 +2,7 @@ import { safeAlbumArtworkUrl } from "./emil-artwork";
 import {
   algorithmVersion,
   algorithmHash,
-  previousAlgorithm,
+  isPreviousAlgorithm,
 } from "./algorithm-release";
 import {
   createArtworkPersistence,
@@ -287,9 +287,10 @@ export function createEmilService(
     const current =
       health.version === algorithmVersion &&
       health.algorithm_sha256 === algorithmHash;
-    const previous =
-      health.version === previousAlgorithm.version &&
-      health.algorithm_sha256 === previousAlgorithm.hash;
+    const previous = isPreviousAlgorithm(
+      health.version,
+      health.algorithm_sha256,
+    );
     if (previous && !allowPrevious)
       throw new ServiceError("backend_upgrade_required");
     if (!current && !(allowPrevious && previous))
@@ -389,9 +390,10 @@ export function createEmilService(
     const current =
       runtime.algorithm_version === algorithmVersion &&
       runtime.algorithm_sha256 === algorithmHash;
-    const previous =
-      runtime.algorithm_version === previousAlgorithm.version &&
-      runtime.algorithm_sha256 === previousAlgorithm.hash;
+    const previous = isPreviousAlgorithm(
+      runtime.algorithm_version,
+      runtime.algorithm_sha256,
+    );
     if (previous && !allowPrevious)
       throw new ServiceError("backend_upgrade_required");
     if (!current && !(allowPrevious && previous))

@@ -551,7 +551,44 @@ var FUJII_KAZE_ARTIST_ALIASES = /* @__PURE__ */ new Set([
 function isFujiiKazeArtistName(value) {
   return FUJII_KAZE_ARTIST_ALIASES.has(normalizeCatalogText(value));
 }
+var FAYE_WONG_ARTIST_MBID = "692e367d-2846-442d-b13d-1177c3681c65";
+var FAYE_WONG_DISPLAY_ALIASES = new Set(["王菲","王靖雯","Faye Wong","Faye Wang","Shirley Wong","Wang Fei","Wong Ching Man","フェイ・ウォン"].map(normalizeCatalogText));
+function confirmedFayeWongIdentity(identity) {
+  return identity?.confirmed === true && Boolean(identity.recording_mbid) && identity.artist_mbid === FAYE_WONG_ARTIST_MBID;
+}
+function reconcileFayeWongRegionEvidence(variants, identity) {
+  if (!confirmedFayeWongIdentity(identity) || variants.some(isVerifiedAppleClassicalTrack)) return;
+  const source = variants.find(v=>v._is_source_storefront);
+  const primaryId = source?._apple_artist_ids?.[0];
+  const primaryName = source?._apple_artist_names?.[0] ?? source?.artist;
+  if (!primaryId || !FAYE_WONG_DISPLAY_ALIASES.has(normalizeCatalogText(primaryName))) return;
+  // These objects are shared by the filtered/preferred variants. A confirmed
+  // recording identity supersedes a conflicting name-only region cache.
+  for (const v of variants) {
+    if (v._apple_artist_ids?.[0] !== primaryId) continue;
+    const previous = v._artist_region_evidence;
+    v._artist_region_evidence = {
+      artist_mbid:FAYE_WONG_ARTIST_MBID,name:"王菲",country:"HK",
+      primary_artist:v._apple_artist_names?.[0] ?? primaryName,primary_apple_artist_id:primaryId,
+      region:{storefront:"hk",locale:"zh-Hant-HK"},method:"musicbrainz_primary_artist_region",
+      confirmed_recording_mbid:identity.recording_mbid,
+      superseded_artist_mbid:previous?.superseded_artist_mbid ?? (previous?.artist_mbid !== FAYE_WONG_ARTIST_MBID ? previous?.artist_mbid : undefined)
+    };
+  }
+}
+function applyFayeWongDisplayOverride(mapped, identity) {
+  if (!confirmedFayeWongIdentity(identity) || isVerifiedAppleClassicalTrack(mapped)) return mapped;
+  const canonical = value => {
+    if (!value) return value;
+    if (FAYE_WONG_DISPLAY_ALIASES.has(normalizeCatalogText(value))) return "王菲";
+    return value.split(/(\s+(?:&|and|feat\.?|featuring|with)\s+|,\s*|、|／)/iu)
+      .map(part=>FAYE_WONG_DISPLAY_ALIASES.has(normalizeCatalogText(part)) ? "王菲" : part).join("");
+  };
+  return {...mapped,artist:canonical(mapped.artist),album_artist:canonical(mapped.album_artist),
+    _faye_wong_display_override:true};
+}
 function applyArtistDisplayOverride(track, identity = null) {
+  if (isVerifiedAppleClassicalTrack(track)) return track;
   if (!track?.artist) return track;
   const identityConfirmsFujiiKaze = identity?.artist_mbid === FUJII_KAZE_ARTIST_MBID;
   if (!isFujiiKazeArtistName(track.artist) && !(identityConfirmsFujiiKaze && isFujiiKazeArtistName(identity?.artist))) {
@@ -566,6 +603,95 @@ function applyArtistDisplayOverride(track, identity = null) {
   };
 }
 var MUSICBRAINZ_VARIOUS_ARTISTS_MBID = "89ad4ac3-39f7-470e-963a-56509c546377";
+var SHUNZA_ARTIST_MBID = "7ccaa1d1-5365-4ec0-8d63-a2c2a8ec9bab";
+var SHUNZA_APPLE_ARTIST_ID = "14815551";
+function isShunzaAppleArtist(track) {
+  return !isVerifiedAppleClassicalTrack(track) && track?._apple_artist_ids?.[0] === SHUNZA_APPLE_ARTIST_ID &&
+    ["顺子","順子","shunza"].includes(String(track._apple_artist_names?.[0] ?? track.artist ?? "").trim().toLowerCase());
+}
+function applyShunzaNativeRegionPolicy(track, evidence) {
+  if (!isShunzaAppleArtist(track) || evidence?.artist_mbid && evidence.artist_mbid !== SHUNZA_ARTIST_MBID) return evidence;
+  // Explicit user preference, not an assertion about nationality or MB country.
+  // Existing cross-storefront release verification still gates every candidate.
+  return {...evidence,artist_mbid:SHUNZA_ARTIST_MBID,name:"順子",
+    primary_artist:track._apple_artist_names?.[0] ?? track.artist,
+    primary_apple_artist_id:SHUNZA_APPLE_ARTIST_ID,
+    region:{storefront:"tw",locale:"zh-Hant-TW"},
+    method:evidence?.method ?? "user_artist_display_policy",
+    display_policy:"shunza_native_traditional"};
+}
+function hasShunzaNativeRegionPolicy(track) {
+  return isShunzaAppleArtist(track) &&
+    track._artist_region_evidence?.artist_mbid === SHUNZA_ARTIST_MBID &&
+    track._artist_region_evidence?.display_policy === "shunza_native_traditional";
+}
+function applyShunzaArtistDisplayOverride(mapped, variants) {
+  if (isVerifiedAppleClassicalTrack(mapped) || variants.some(isVerifiedAppleClassicalTrack) ||
+      !variants.some(hasShunzaNativeRegionPolicy)) return mapped;
+  const canonical = value => {
+    if (!value) return value;
+    if (["顺子","順子","shunza"].includes(value.trim().toLowerCase())) return "順子";
+    for (const alias of ["顺子","順子","Shunza"]) for (const join of [" & ",", "," with "," feat. "," featuring "," ft. ","、","／"," / "]) {
+      if (value.startsWith(alias + join)) return "順子" + value.slice(alias.length);
+    }
+    return value;
+  };
+  return {...mapped,artist:canonical(mapped.artist),album_artist:canonical(mapped.album_artist),
+    _shunza_native_display_override:true};
+}
+function applyShunzaNativeFieldsOverride(mapped, variants, identity = null) {
+  const artistOnly = applyShunzaArtistDisplayOverride(mapped,variants);
+  if (artistOnly === mapped) return mapped;
+  const source = variants.find(v=>v._is_source_storefront && hasShunzaNativeRegionPolicy(v));
+  if (!source) return artistOnly;
+  const candidates = filterMusicBrainzConfirmedAppleVariants(variants,identity).filter(v=>{
+    if (v._is_source_storefront !== false || v._apple_storefront !== "tw" ||
+        v._metadata_source !== "zh-Hant-TW" || !hasShunzaNativeRegionPolicy(v) ||
+        ![v.artist,v.name,v.album,v.album_artist].every(s=>typeof s==="string" && s.trim()) ||
+        !source._apple_artist_ids?.length || JSON.stringify(source._apple_artist_ids)!==JSON.stringify(v._apple_artist_ids) ||
+        !source._apple_album_id || !v._apple_album_id || !source._apple_album_upc || !v._apple_album_upc ||
+        !(Number(source.duration_ms)>0) || !(Number(v.duration_ms)>0) ||
+        Math.abs(Number(source.duration_ms)-Number(v.duration_ms))>5000 ||
+        ![true,false].includes(v._apple_release_equivalence_requires_musicbrainz)) return false;
+    const evidence = appleReleaseEquivalenceEvidence(source,v);
+    // Reuse the existing release gates. Full-album proofs were established
+    // upstream; ordinary per-track candidates must still pass the same gate.
+    const albumProof = source.isrc && source.isrc===v.isrc && (
+      v._apple_release_equivalence_method==="exact_album_isrc_set" && v._apple_release_equivalence_requires_musicbrainz===false ||
+      v._apple_release_equivalence_method==="regional_album_isrc_subset" &&
+        identity?.confirmed===true && identity.recording_mbid && identity.release_mbid
+    );
+    if (!evidence.matches && !albumProof) return false;
+    if (evidence.requires_musicbrainz && v._apple_release_equivalence_requires_musicbrainz!==true && !albumProof) return false;
+    if (v._apple_release_equivalence_requires_musicbrainz===true) {
+      return identity?.confirmed===true && Boolean(identity.recording_mbid && identity.release_mbid);
+    }
+    return true;
+  });
+  // Never resolve conflicting verified fields by array order or artwork.
+  const displays = new Map(candidates.map(v=>[JSON.stringify([v.artist,v.name,v.album,v.album_artist]),v]));
+  if (displays.size!==1) return artistOnly;
+  const native = [...displays.values()][0];
+  return applyShunzaArtistDisplayOverride({...mapped,
+    artist:native.artist,name:native.name,album:native.album,
+    album_artist:normalizeLastFmAlbumArtist(native.album_artist),
+    _metadata_source:"verified_shunza_taiwan_display",_lastfm_album_mbid:undefined,
+    _shunza_native_fields_override:true,
+    _shunza_native_fields_diagnostics:{storefront:"tw",catalog_id:native.catalog_id,
+      album_id:native._apple_album_id,upc:native._apple_album_upc,isrc:native.isrc,
+      release_equivalence_method:native._apple_release_equivalence_method ?? "verified_apple_release",
+      musicbrainz_gate_required:native._apple_release_equivalence_requires_musicbrainz===true}
+  },variants);
+}
+async function finalizeShunzaNativeDisplay(mapped, variants, identity, apiKey) {
+  const result = applyShunzaNativeFieldsOverride(mapped,variants,identity);
+  if (result===mapped) return mapped;
+  if (!result._shunza_native_fields_override && result.artist===mapped.artist &&
+      result.album_artist===mapped.album_artist) return result;
+  const info = await getLastFmAlbumInfo(apiKey,normalizeLastFmAlbumArtist(result.album_artist),result.album).catch(()=>null);
+  return {...result,_lastfm_album_mbid:info?.mbid || undefined,
+    _lastfm_artwork_match:Boolean(lastFmAlbumHasRealArtwork(info) && findLastFmAlbumTrack(info,result,{title:result.name,length:result.duration_ms}))};
+}
 function isVariousArtistsName(value) {
   const normalized = normalizeCatalogText(value);
   return normalized === "variousartists" || normalized === "variousartist" || normalized === "群星";
@@ -586,7 +712,10 @@ function catalogTitleMatchScore(sourceTitle, candidateTitle) {
   if (source === candidate) return 100;
   // Comparison only; never rewrite display strings or fold kana-bearing titles.
   if (!/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(source + candidate) &&
-      chineseCatalogEquivalent(source, candidate)) return 100;
+      (chineseCatalogEquivalent(source, candidate) ||
+        // User-approved title spelling alias only; do not fold artist identities
+        // or rewrite the selected release's original display fields.
+        chineseCatalogEquivalent(source.replace(/妳/g, "你"), candidate.replace(/妳/g, "你")))) return 100;
   if (source.includes(candidate) || candidate.includes(source)) return 92;
   const sourceCjk = [...source].filter((char) => /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(char)).join("");
   const candidateCjk = [...candidate].filter((char) => /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(char)).join("");
@@ -616,7 +745,8 @@ function versionAttributes(...values) {
 function versionAttributesMatch(leftValues, rightValues) {
   const left = versionAttributes(...leftValues);
   const right = versionAttributes(...rightValues);
-  return Object.keys(left).every((key) => left[key] === right[key]);
+  // Live annotations are descriptive only, not a matching/rejection gate.
+  return Object.keys(left).filter(key => key !== "live").every((key) => left[key] === right[key]);
 }
 function musicBrainzEscape(value) {
   return (value ?? "").replace(/([\\"])/g, "\\$1");
@@ -687,7 +817,7 @@ async function lookupMusicBrainzNativeArtistNames(artist) {
     return (candidate.aliases ?? []).some((alias) => normalizeCatalogText(alias?.name) === normalizedInput);
   }).map((candidate) => candidate.name).filter((name) => normalizeCatalogText(name) !== normalizedInput);
 }
-var FORMAL_RELEASE_CACHE_VERSION = 3;
+var FORMAL_RELEASE_CACHE_VERSION = 4;
 var FORMAL_RELEASE_MATCH_CACHE_MS = 180 * 24 * 60 * 60 * 1e3;
 var FORMAL_RELEASE_MISS_CACHE_MS = 7 * 24 * 60 * 60 * 1e3;
 function formalReleaseCacheKey(track, artist) {
@@ -698,7 +828,6 @@ function getMusicBrainzArtistNames(recording) {
   return (recording?.["artist-credit"] ?? []).map((credit) => credit?.name ?? credit?.artist?.name).filter(Boolean);
 }
 function getMusicBrainzReleaseCandidates(recording, sourceTrack, canonicalArtist) {
-  const sourceLive = metadataIndicatesLive(sourceTrack.name, sourceTrack.album);
   const durationMs = Number(recording?.length ?? 0);
   const sourceDurationMs = Number(sourceTrack.duration_ms ?? 0);
   const durationDiffMs = durationMs && sourceDurationMs ? Math.abs(durationMs - sourceDurationMs) : Number.POSITIVE_INFINITY;
@@ -711,8 +840,6 @@ function getMusicBrainzReleaseCandidates(recording, sourceTrack, canonicalArtist
   const candidates = [];
   for (const release of recording?.releases ?? []) {
     const releaseGroup = release?.["release-group"] ?? {};
-    const releaseLive = metadataIndicatesLive(release?.title, ...(releaseGroup?.["secondary-types"] ?? []));
-    if (sourceLive !== releaseLive) continue;
     const albumTitleScore = catalogTitleMatchScore(sourceTrack.album, release?.title);
     // MBIDs and artwork may only refine the release that was actually played;
     // they must never switch it to a compilation or another concert.
@@ -969,6 +1096,7 @@ function appleCatalogItemToTrack(item, track, storefront) {
     catalog_id: item.id,
     _apple_artist_ids: (item.relationships?.artists?.data ?? []).map(a => a.id),
     _apple_artist_names: (item.relationships?.artists?.data ?? []).map(a => a.attributes?.name ?? null),
+    _apple_genre_names: [...new Set([...(attrs.genreNames ?? []),...(album?.attributes?.genreNames ?? [])])],
     _apple_lookup_method: item._apple_lookup_method ?? "catalog_id_or_isrc",
     _apple_storefront: storefront,
     _apple_album_id: album?.id,
@@ -981,8 +1109,18 @@ function appleCatalogItemToTrack(item, track, storefront) {
     _apple_release_structure_inferred: item._apple_release_structure_inferred === true
   });
 }
+function releaseDateYear(value) {
+  return typeof value === "string" &&
+    /^\d{4}(?:-(?:0[1-9]|1[0-2])(?:-(?:0[1-9]|[12]\d|3[01]))?)?$/.test(value) ? value.slice(0,4) : null;
+}
+function releaseDatesShareYear(left, right) {
+  const leftYear=releaseDateYear(left),rightYear=releaseDateYear(right);
+  return Boolean(leftYear && rightYear && leftYear===rightYear);
+}
 function appleReleaseDateReasonablyClose(left, right) {
-  if (!left || !right) return false;
+  if (!releaseDateYear(left) || !releaseDateYear(right)) return false;
+  // Date tolerance only: recording, album, version and structure guards remain.
+  if (releaseDatesShareYear(left,right)) return true;
   if (left === right) return true;
   const shorterLength = Math.min(left.length, right.length);
   if (shorterLength === 4 || shorterLength === 7) return left.slice(0, shorterLength) === right.slice(0, shorterLength);
@@ -1200,7 +1338,6 @@ async function chooseAppleCatalogItem(items, track, sourceTrack, devToken, music
       let value = candidate.isrc && candidate.isrc === track.isrc ? 1e3 : 0;
       if (durationDiff <= 1500) value += 300;
       else if (durationDiff <= 3e3) value += 150;
-      if (metadataIndicatesLive(track.name, track.album) === metadataIndicatesLive(candidate.name, candidate.album)) value += 200;
       if (sourceTrack?._apple_release_date && candidate._apple_release_date === sourceTrack._apple_release_date) value += 150;
       if (sourceTrack?._apple_album_track_count && candidate._apple_album_track_count === sourceTrack._apple_album_track_count) value += 150;
       return value;
@@ -1445,7 +1582,8 @@ async function getAppleCatalogVariants(track, devToken, musicUserToken, kv) {
     kv
   ).catch(() => null);
   const lookupTrack = sourceTrack ? { ...track, isrc: sourceTrack.isrc ?? track.isrc } : track;
-  const artistRegion = await resolveArtistNativeRegion(sourceTrack ?? track, kv).catch(() => ({region:null, method:"artist_lookup_failed_preserve_source"}));
+  const artistRegion = applyShunzaNativeRegionPolicy(sourceTrack ?? track,
+    await resolveArtistNativeRegion(sourceTrack ?? track, kv).catch(() => ({region:null, method:"artist_lookup_failed_preserve_source"})));
   const preferredRegion = artistRegion?.region ?? preferredAppleRegionForIsrc(lookupTrack.isrc);
   const preferredLocale = preferredRegion?.locale ?? null;
   const preferredStorefront = preferredRegion?.storefront ?? null;
@@ -1540,7 +1678,7 @@ async function resolveArtistNativeRegion(track, kv) {
     (track._apple_artist_ids?.length > 1 ? track.artist.split(/\s+&\s+|,\s+/u)[0] : track.artist);
   const key = `artist-native-region:v2:${md5(`${track._apple_artist_ids?.[0] ?? ""}\n${primaryArtist}`)}`;
   const cached = await kv?.get(key, "json").catch(() => null);
-  if (cached && Date.now() - Date.parse(cached.checked_at_iso) < 30 * 864e5) return cached.evidence;
+  if (cached && Date.now() - Date.parse(cached.checked_at_iso) < 30 * 864e5) return applyShunzaNativeRegionPolicy(track,cached.evidence);
   const url = new URL(`${MUSICBRAINZ_API}/artist/`);
   url.search = new URLSearchParams({query: primaryArtist, limit: "25", fmt: "json"}).toString();
   const data = await getMusicBrainzJson(url);
@@ -1555,7 +1693,7 @@ async function resolveArtistNativeRegion(track, kv) {
     if (region) evidence = {artist_mbid:a.id, name:a.name, country, primary_artist:primaryArtist, primary_apple_artist_id:track._apple_artist_ids?.[0] ?? null, region:{storefront:region[0],locale:region[1]}, method:"musicbrainz_primary_artist_region"};
   }
   await kv?.put(key, JSON.stringify({evidence, checked_at_iso:new Date().toISOString()})).catch(() => void 0);
-  return evidence;
+  return applyShunzaNativeRegionPolicy(track,evidence);
 }
 function preferredLocaleForIsrc(isrc) {
   return preferredAppleRegionForIsrc(isrc)?.locale ?? null;
@@ -1580,11 +1718,32 @@ function supplementalAppleNativeRegions(track, preferredRegion) {
   if (preferredRegion?.storefront === "tw") return [];
   return [{ storefront: "tw", locale: "zh-Hant-TW" }];
 }
-var MUSICBRAINZ_IDENTITY_CACHE_VERSION = 23;
+var MUSICBRAINZ_IDENTITY_CACHE_VERSION = 25;
 var MUSICBRAINZ_IDENTITY_MATCH_CACHE_MS = 180 * 24 * 60 * 60 * 1e3;
 var MUSICBRAINZ_IDENTITY_MISS_CACHE_MS = 24 * 60 * 60 * 1e3;
+function isStefanieMomentAppleSource(appleTracks) {
+  const source = appleTracks.find(t=>t._is_source_storefront) ?? appleTracks[0];
+  return source?._apple_album_id === "541856819" && source._apple_album_upc === "825646671007" &&
+    source._apple_artist_ids?.[0] === "83405200" && chineseCatalogEquivalent(source.album, "這一刻");
+}
+function isStefanieMomentReleaseGroup(release, appleTracks) {
+  return isStefanieMomentAppleSource(appleTracks) &&
+    release?.["release-group"]?.id === "32c8b6b5-7551-30ee-b8dc-e1e84e3b86bf" &&
+    release?.["artist-credit"]?.some(c=>c.artist?.id === "ff0ecbbe-34b0-49c7-a36d-81a47700ac13");
+}
+function isStefanieMomentNativeAlbumAlias(release, appleTracks) {
+  // User-confirmed bilingual album title; not a global translation or an
+  // equivalence between the ordinary album and the limited-edition package.
+  return isStefanieMomentReleaseGroup(release, appleTracks) &&
+    normalizeCatalogText(release.title) === normalizeCatalogText("The Moment");
+}
+function isStefanieMomentWrongEdition(release, appleTracks) {
+  return isStefanieMomentReleaseGroup(release, appleTracks) &&
+    /限量|limited\s*edition/iu.test(release.title ?? "");
+}
 function musicBrainzIdentityCacheKey(track, version = MUSICBRAINZ_IDENTITY_CACHE_VERSION) {
-  return `musicbrainz-identity:v${version}:${md5(`${track.isrc ?? ""}\n${track.artist}\n${track.name}\n${track.album}\n${Math.round(Number(track.duration_ms ?? 0) / 1e3)}`)}`;
+  const policy = isStefanieMomentAppleSource([track]) ? ":moment-title-v1" : "";
+  return `musicbrainz-identity:v${version}:${md5(`${track.isrc ?? ""}\n${track.artist}\n${track.name}\n${track.album}\n${Math.round(Number(track.duration_ms ?? 0) / 1e3)}`)}${policy}`;
 }
 async function lookupMusicBrainzRecordingsByIsrc(isrc) {
   if (!isrc) return [];
@@ -1654,7 +1813,8 @@ function musicBrainzReleaseTrackEvidence(release, recording, appleTracks, isrcEx
   return { associated, track_number_match: trackNumberMatch, track_count_match: trackCountMatch };
 }
 function musicBrainzReleaseDateClose(appleDate, musicBrainzDate) {
-  if (!appleDate || !musicBrainzDate) return false;
+  if (!releaseDateYear(appleDate) || !releaseDateYear(musicBrainzDate)) return false;
+  if (releaseDatesShareYear(appleDate,musicBrainzDate)) return true;
   if (appleDate === musicBrainzDate) return true;
   const shorterLength = Math.min(appleDate.length, musicBrainzDate.length);
   if (shorterLength === 4 || shorterLength === 7) return appleDate.slice(0, shorterLength) === musicBrainzDate.slice(0, shorterLength);
@@ -1702,6 +1862,7 @@ function isMusicBrainzAudioCandidate(recording, release = null) {
 }
 function scoreMusicBrainzIdentityCandidate(recording, release, appleTracks, isrcExact, allowCrossLanguageReleaseGroup = false) {
   if (!isMusicBrainzAudioCandidate(recording, release)) return null;
+  if (isStefanieMomentWrongEdition(release, appleTracks)) return null;
   const artistMatches = musicBrainzArtistIdentityMatches(recording, appleTracks);
   if (!artistMatches && !isrcExact) return null;
   const titleScore = bestCatalogTitleScore(appleTracks.map((track) => track.name), recording?.title);
@@ -1724,9 +1885,11 @@ function scoreMusicBrainzIdentityCandidate(recording, release, appleTracks, isrc
   if (!["Album", "EP", "Single"].includes(primaryType)) return null;
   const secondaryTypes = releaseGroup?.["secondary-types"] ?? [];
   const verifiedClassificationConflict = verifiedLiveCompilationConflict(recording, release, appleTracks);
-  if (secondaryTypes.includes("Compilation") && !appleTracks.some((track) => track._apple_is_compilation) && !verifiedClassificationConflict) return null;
+  // Compilation flags describe catalog classification, not release identity.
+  // Keep the album-title, recording association and duration checks below.
   const albumNames = appleTracks.map((track) => track.album);
   const albumTitleScore = Math.max(
+    isStefanieMomentNativeAlbumAlias(release, appleTracks) ? 100 : 0,
     verifiedClassificationConflict ? 100 : 0,
     bestCatalogTitleScore(albumNames, release.title),
     bestCatalogTitleScore(albumNames, releaseGroup.title)
@@ -1782,7 +1945,6 @@ function musicBrainzArtistIdentityMatches(recording, appleTracks) {
 function rankMusicBrainzRecordingCandidates(recordings, appleTracks) {
   const source = appleTracks.find(t => t._is_source_storefront) ?? appleTracks[0] ?? {};
   const sourceDuration = Number(source.duration_ms ?? 0);
-  const sourceVersion = versionAttributes(...appleTracks.flatMap(t => [t.name, t.album]));
   const seen = new Set();
   return recordings.filter(r => {
     if (!r?.id || seen.has(r.id) || !isMusicBrainzAudioCandidate(r)) return false;
@@ -1793,8 +1955,7 @@ function rankMusicBrainzRecordingCandidates(recordings, appleTracks) {
     const difference = duration > 0 && sourceDuration > 0 ? Math.abs(duration - sourceDuration) : null;
     const releases = recording.releases ?? [];
     const albumScore = Math.max(0, ...releases.map(r => bestCatalogTitleScore(appleTracks.map(t => t.album), r.title)));
-    const candidateVersion = versionAttributes(recording.title, recording.disambiguation, ...releases.flatMap(r => [r.title, ...(r["release-group"]?.["secondary-types"] ?? [])]));
-    const score = albumScore * 5 + (difference === null ? 0 : difference <= 1500 ? 300 : difference <= 5000 ? 150 : -1000) + (sourceVersion.live && candidateVersion.live ? 200 : !sourceVersion.live && candidateVersion.live ? -500 : 0);
+    const score = albumScore * 5 + (difference === null ? 0 : difference <= 1500 ? 300 : difference <= 5000 ? 150 : -1000);
     return { recording, index, difference, score };
   }).filter(r => r.difference === null || r.difference <= 5000)
     .sort((a, b) => b.score - a.score || a.index - b.index)
@@ -1807,7 +1968,7 @@ async function resolveMusicBrainzIdentity(track, appleTracks, kv) {
     const checkedAt = cached?.checked_at_iso ? new Date(cached.checked_at_iso).getTime() : 0;
     const maxAge = cached?.identity ? MUSICBRAINZ_IDENTITY_MATCH_CACHE_MS : MUSICBRAINZ_IDENTITY_MISS_CACHE_MS;
     if (checkedAt && Date.now() - checkedAt < maxAge && (!cached.identity || isMusicBrainzAudioCandidate(cached.identity))) return cached.identity ?? null;
-    for (const legacyVersion of [18, 17, 16, 8, 7, 6, 5, 4]) {
+    for (const legacyVersion of isStefanieMomentAppleSource(appleTracks) ? [] : [18, 17, 16, 8, 7, 6, 5, 4]) {
       const legacy = await kv.get(musicBrainzIdentityCacheKey(track, legacyVersion), "json").catch(() => null);
       const legacyCheckedAt = legacy?.checked_at_iso ? new Date(legacy.checked_at_iso).getTime() : 0;
       if (!legacy?.identity?.release_mbid || !legacyCheckedAt || Date.now() - legacyCheckedAt >= MUSICBRAINZ_IDENTITY_MATCH_CACHE_MS) continue;
@@ -2619,20 +2780,105 @@ function trustedNativeAppleFallback(variants) {
     v._apple_release_equivalence_requires_musicbrainz !== true &&
     (v === source || appleReleaseEquivalenceEvidence(source, v).matches)) ?? null;
 }
+function musicBrainzAudioRecordingSequence(release) {
+  const media=[...(release?.media ?? [])].sort((a,b)=>Number(a.position)-Number(b.position));
+  const result=[];
+  for (const medium of media) {
+    if (/DVD|Blu.?ray|VCD|VHS|Video/i.test(medium.format ?? "")) continue;
+    const tracks=[...(medium.tracks ?? [])].sort((a,b)=>Number(a.position)-Number(b.position));
+    if (!tracks.length || tracks.length!==Number(medium["track-count"]) ||
+        tracks.some((t,i)=>Number(t.position)!==i+1 || !t.recording?.id || t.recording.video===true)) return null;
+    result.push(...tracks.map(t=>t.recording.id));
+  }
+  return result.length ? result : null;
+}
+async function resolveConfirmedRegionalNativeRelease(identity, source, native, appleTracks, kv) {
+  if (!identity.confirmed || !identity.release_mbid) return identity;
+  const sourceReleaseId=identity.source_release_mbid ?? identity.release_mbid;
+  const key="native-release-metadata:v2:"+md5(JSON.stringify([
+    identity.recording_mbid,identity.release_group_mbid,sourceReleaseId,native.catalog_id,
+    native._apple_album_upc,native._metadata_source,native.artist,native.name,native.album,
+    native.duration_ms,native._apple_album_track_count
+  ]));
+  const cached=await kv?.get(key,"json").catch(()=>null);
+  if (["same_release_group_audio_recording_sequence","verified_regional_recording_subset"].includes(cached?.native_release_equivalence) && cached.source_release_mbid===sourceReleaseId &&
+      cached.recording_mbid===identity.recording_mbid && isMusicBrainzAudioCandidate(cached)) return {...identity,...cached};
+  const sourceRelease=await hydrateMusicBrainzRelease(sourceReleaseId).catch(()=>null);
+  if (sourceRelease?.status!=="Official" || sourceRelease["release-group"]?.id!==identity.release_group_mbid) return identity;
+  const sourceSequence=musicBrainzAudioRecordingSequence(sourceRelease);
+  if (!sourceSequence) return identity;
+  const expectedScript={"zh-Hant-TW":"Hant","zh-Hant-HK":"Hant","zh-Hant-MO":"Hant",
+    "zh-Hans-CN":"Hans","ja-JP":"Jpan","ko-KR":"Kore"}[native._metadata_source];
+  const nativeCountry={tw:"TW",hk:"HK",mo:"MO",cn:"CN",jp:"JP",kr:"KR"}[native._apple_storefront];
+  const ids=[...new Set([...(identity.release_group_release_mbids ?? []),identity.release_mbid].filter(Boolean))].slice(0,8);
+  let best=null;
+  for (const id of ids) {
+    const release=id===sourceRelease.id ? sourceRelease : await hydrateMusicBrainzRelease(id).catch(()=>null);
+    if (release?.status!=="Official" || release["release-group"]?.id!==identity.release_group_mbid ||
+        isStefanieMomentWrongEdition(release,appleTracks) ||
+        !isStefanieMomentNativeAlbumAlias(release,appleTracks) && catalogTitleMatchScore(native.album,release.title)<90) continue;
+    const script=release["text-representation"]?.script;
+    const conflicting=expectedScript==="Hant" && script==="Hans" || expectedScript==="Hans" && script==="Hant";
+    if (conflicting) continue;
+    const countryMatch=Boolean(nativeCountry && release.country===nativeCountry);
+    const scriptMatch=Boolean(expectedScript && (script===expectedScript ||
+      expectedScript==="Jpan" && ["Hani","Hrkt"].includes(script) ||
+      expectedScript==="Kore" && script==="Hang"));
+    const barcodeMatch=Boolean(native._apple_album_upc && release.barcode===native._apple_album_upc);
+    if (!countryMatch && !scriptMatch && !barcodeMatch) continue;
+    if (native._apple_release_date && release.date && !musicBrainzReleaseDateClose(native._apple_release_date,release.date)) continue;
+    const credit=release["artist-credit"] ?? [];
+    if (!credit.some(c=>c.artist?.id===identity.artist_mbid)) continue;
+    const sequence=musicBrainzAudioRecordingSequence(release);
+    if (!sequence) continue;
+    const sameSequence=sequence.length===sourceSequence.length && sequence.every((id,i)=>id===sourceSequence[i]);
+    const subsequence=(a,b)=>{let i=0;for(const id of b)if(a[i]===id)i++;return i===a.length;};
+    const verifiedSubset=native._apple_release_equivalence_method==="regional_album_isrc_subset" &&
+      (subsequence(sourceSequence,sequence) || subsequence(sequence,sourceSequence));
+    if (!sameSequence && !verifiedSubset) continue;
+    const matches=(release.media ?? []).filter(m=>!/DVD|Blu.?ray|VCD|VHS|Video/i.test(m.format ?? ""))
+      .flatMap(m=>m.tracks ?? []).filter(t=>t.recording?.id===identity.recording_mbid &&
+        catalogTitleMatchScore(native.name,t.title)>=90 && Number(t.length ?? t.recording?.length)>0 &&
+        Math.abs(Number(t.length ?? t.recording.length)-Number(native.duration_ms))<=5000 &&
+        isMusicBrainzAudioCandidate({...t.recording,title:t.title},release) &&
+        versionAttributesMatch([native.name,native.album],[t.title,t.recording?.disambiguation,release.title,...(release["release-group"]["secondary-types"] ?? [])]));
+    if (matches.length!==1) continue;
+    const target=matches[0],score=Number(barcodeMatch)*800+Number(countryMatch)*400+Number(scriptMatch)*200;
+    const creditText=list=>(list ?? []).map(c=>(c.name ?? c.artist?.name ?? "")+(c.joinphrase ?? "")).join("");
+    const resolved={recording_mbid:identity.recording_mbid,release_mbid:release.id,
+      source_release_mbid:sourceReleaseId,artist:creditText(target["artist-credit"] ?? credit) || native.artist,
+      track:target.title,album:release.title,album_artist:creditText(credit) || native.album_artist,
+      confirmed_apple_album_titles:[...new Set([...(identity.confirmed_apple_album_titles ?? []),native.album])],
+      release_group_release_mbids:[...new Set([...ids,release.id])],
+      release_track_count:sequence.length,release_track_number_confirmed:Number(target.position)===Number(native._apple_track_number),
+      native_release_metadata:true,native_release_equivalence:sameSequence ? "same_release_group_audio_recording_sequence" : "verified_regional_recording_subset"};
+    if (!best || score>best.score) best={score,resolved};
+    if (barcodeMatch && countryMatch && scriptMatch) break;
+  }
+  if (!best) return identity;
+  await kv?.put(key,JSON.stringify(best.resolved),{expirationTtl:604800}).catch(()=>void 0);
+  return {...identity,...best.resolved};
+}
 async function resolveNativeReleaseMetadata(identity, appleTracks, kv) {
   if (!identity?.recording_mbid || !identity.release_group_mbid) return identity;
   const source = appleTracks.find(t => t._is_source_storefront) ?? appleTracks[0];
   if (!source) return identity;
-  const native = choosePreferredAppleTrack(source, appleTracks);
+  const eligible=identity.confirmed ? filterMusicBrainzConfirmedAppleVariants(appleTracks,identity) : appleTracks.filter(v=>!v._apple_release_equivalence_requires_musicbrainz);
+  const native = choosePreferredAppleTrack(source, eligible,identity.confirmed===true);
   if (!native || native._is_source_storefront || !native.album) return identity;
-  const key = `native-release-metadata:v1:${md5(identity.recording_mbid + identity.release_group_mbid + native.artist + native.album + native.name)}`;
+  if (native._apple_release_equivalence_requires_musicbrainz) {
+    return resolveConfirmedRegionalNativeRelease(identity,source,native,eligible,kv);
+  }
+  const policy = isStefanieMomentAppleSource(appleTracks) ? ":moment-title-v1" : "";
+  const key = `native-release-metadata:v1:${md5(identity.recording_mbid + identity.release_group_mbid + native.artist + native.album + native.name)}${policy}`;
   const cached = await kv?.get(key, "json").catch(() => null);
   if (cached?.release_mbid && cached.recording_mbid === identity.recording_mbid && isMusicBrainzAudioCandidate(cached)) return { ...identity, ...cached };
   const ids = [...new Set([...(identity.release_group_release_mbids ?? []), identity.release_mbid].filter(Boolean))];
   for (const id of ids.slice(0, 8)) {
     const release = await hydrateMusicBrainzRelease(id).catch(() => null);
     if (release?.status !== "Official" || release["release-group"]?.id !== identity.release_group_mbid ||
-        catalogTitleMatchScore(native.album, release.title) < 90) continue;
+        isStefanieMomentWrongEdition(release, appleTracks) ||
+        !isStefanieMomentNativeAlbumAlias(release, appleTracks) && catalogTitleMatchScore(native.album, release.title) < 90) continue;
     const credit = release["artist-credit"] ?? [];
     if (!credit.some(c => c.artist?.id === identity.artist_mbid || normalizeCatalogText(c.name ?? c.artist?.name) === normalizeCatalogText(native.artist))) continue;
     const tracks = (release.media ?? []).flatMap(m => m.tracks ?? []);
@@ -2819,6 +3065,7 @@ async function resolveCrossIsrcAppleEvidence(source, devToken, userToken, apiKey
   return unique[0];
 }
 async function normalizeIndependentArtist(mapped, source, kv) {
+  if (isVerifiedAppleClassicalTrack(source) || isVerifiedAppleClassicalTrack(mapped)) return mapped;
   if (mapped._artist_region_evidence) return mapped;
   // Artist identity is independent of whether a recording/release was confirmed.
   // Do not overwrite an already-native name or infer nationality from script.
@@ -2843,12 +3090,14 @@ async function normalizeIndependentArtist(mapped, source, kv) {
     _artist_identity_diagnostics: { artist_mbid: evidence.artist_mbid, method: "musicbrainz_exact_artist_alias", source_name: source.artist } };
 }
 function normalizeVerifiedGDragonArtist(track) {
+  if (isVerifiedAppleClassicalTrack(track)) return track;
   const aliases = ["权志龙", "權志龍", "G-Dragon", "G-DRAGON", "지드래곤"];
   if (!track?._apple_artist_ids?.includes("320373708") || !aliases.includes(track.artist)) return track;
   return {...track,artist:"G-DRAGON",album_artist:aliases.includes(track.album_artist)?"G-DRAGON":track.album_artist,
     _artist_identity_diagnostics:{method:"verified_apple_artist_override",apple_artist_id:"320373708",source_name:track.artist,canonical_name:"G-DRAGON"}};
 }
 function normalizeVerifiedHariArtist(track) {
+  if (isVerifiedAppleClassicalTrack(track)) return track;
   if (!track?._apple_artist_ids?.includes("823718853") || !String(track.isrc ?? "").startsWith("KR") ||
       !["서하리", "荷莉", "Hari", "하리"].includes(track.artist)) return track;
   return {...track, artist:"하리", album_artist:["서하리", "荷莉", "Hari", "하리"].includes(track.album_artist) ? "하리" : track.album_artist,
@@ -2856,7 +3105,7 @@ function normalizeVerifiedHariArtist(track) {
 }
 async function confirmedMusicBrainzDisplay(identity, kv) {
   if (!identity?.confirmed || !identity.recording_mbid || !identity.release_mbid) return null;
-  const key = `mb-release-display:v3:${identity.release_mbid}:${identity.recording_mbid}`;
+  const key = `mb-release-display:v4:${identity.release_mbid}:${identity.recording_mbid}`;
   const cached = await kv?.get(key, "json").catch(() => null);
   if (cached?.artist && cached.track && cached.album && cached.album_artist) return cached;
   const release = await hydrateMusicBrainzRelease(identity.release_mbid);
@@ -2869,9 +3118,31 @@ async function confirmedMusicBrainzDisplay(identity, kv) {
   if (unique.length !== 1 || Object.values(unique[0]).some(v => !v)) return null;
   const display = {...unique[0], script:release["text-representation"]?.script ?? null,
     artist_credit:matches[0]["artist-credit"] ?? matches[0].recording?.["artist-credit"] ?? [],
+    recording_artist_credit:matches[0].recording?.["artist-credit"] ?? [],
     album_artist_credit:release["artist-credit"] ?? []};
   await kv?.put(key, JSON.stringify(display), {expirationTtl:604800}).catch(() => void 0);
   return display;
+}
+function applyMixedRegionMusicBrainzDisplay(mapped, display, identity) {
+  if (!identity?.confirmed || !identity.recording_mbid || !identity.release_mbid || !display) return mapped;
+  const credits=display.recording_artist_credit ?? [];
+  if (new Set(credits.map(c=>c.artist?.id).filter(Boolean)).size < 2) return mapped;
+  const languages=new Set(credits.map(c=>APPLE_NATIVE_REGION_BY_ISRC[c.artist?.country]?.[1]?.split('-')[0]).filter(Boolean));
+  if (languages.size < 2) return mapped;
+  const credit=list=>(list ?? []).map(c=>(c.name ?? c.artist?.name ?? '')+(c.joinphrase ?? '')).join('');
+  const artist=credit(credits),albumArtist=credit(display.album_artist_credit);
+  if (!artist || !albumArtist || !display.track || !display.album) return mapped;
+  return {...mapped,artist,name:display.track,album:display.album,album_artist:albumArtist,
+    _metadata_source:'musicbrainz_mixed_region_credits',_mixed_region_mb_display:true};
+}
+function applyClassicalMusicBrainzArtistCredits(mapped, variants, display, identity) {
+  if (!variants.some(isVerifiedAppleClassicalTrack) || !identity?.confirmed || !identity.recording_mbid || !identity.release_mbid) return mapped;
+  const credits=display?.recording_artist_credit;
+  if (!credits?.length || !display.album_artist_credit?.length) return mapped;
+  const credit=list=>list.map(c=>(c.name ?? c.artist?.name ?? '')+(c.joinphrase ?? '')).join('');
+  const artist=credit(credits),albumArtist=credit(display.album_artist_credit);
+  if (!artist || !albumArtist) return mapped;
+  return {...mapped,artist,album_artist:albumArtist,_classical_mb_artist_credits:true};
 }
 function appleAlbumCompanionKey(variants) {
   const source = variants.find(v => v._is_source_storefront);
@@ -2938,7 +3209,89 @@ function applyLuoBeijingHongKongAppleDisplay(mapped, variants) {
   return {...mapped,artist:native.artist,name:native.name,album:native.album,album_artist:native.album_artist,
     _metadata_source:"explicit_luo_beijing_hk_apple_tw",_apple_native_album_exception:true};
 }
+async function resolveSoulPowerReleasePosition(variants, kv) {
+  const source = variants.find(v => v._is_source_storefront);
+  if (source?._apple_album_id !== "917203187" || source._apple_album_upc !== "825646245390" ||
+      source._apple_artist_ids?.[0] !== "16789930") return null;
+  const disc = Number(source._apple_disc_number), position = Number(source._apple_track_number);
+  const duration = Number(source.duration_ms);
+  if (!Number.isInteger(disc) || disc < 1 || !Number.isInteger(position) || position < 1 || !(duration > 0)) return null;
+  const releaseId = "b3cf66e4-0938-4ca4-b8c4-3cd86a7b47b8";
+  const groupId = "a246d89c-a4fd-3822-ade2-709751d46083";
+  const artistId = "38fe7fb3-2bde-4672-8016-2ba6f7d1808f";
+  const key = `soul-power-release-position:v1:${md5(JSON.stringify([source._apple_album_id,source._apple_album_upc,source.catalog_id,disc,position,duration,source._apple_album_track_count]))}`;
+  const cached = await kv?.get(key,"json").catch(()=>null);
+  if (cached?.identity?.confirmed && cached.identity.method === "explicit_soul_power_release_position" &&
+      cached.identity.release_mbid === releaseId && cached.identity.release_group_mbid === groupId &&
+      cached.identity.artist_mbid === artistId && cached.identity.recording_mbid &&
+      Date.now() - Date.parse(cached.checked_at_iso) < 604800000) return cached.identity;
+  const release = await hydrateMusicBrainzRelease(releaseId);
+  if (release?.id !== releaseId || release.status !== "Official" || release["release-group"]?.id !== groupId ||
+      !(release["artist-credit"] ?? []).some(c => c.artist?.id === artistId)) return null;
+  const media = [...(release.media ?? [])].sort((a,b)=>Number(a.position)-Number(b.position));
+  if (media.length !== 2 || media.some((m,i)=>Number(m.position)!==i+1 ||
+      !m.tracks?.length || m.tracks.length !== Number(m["track-count"]) ||
+      [...m.tracks].sort((a,b)=>Number(a.position)-Number(b.position)).some((t,n)=>Number(t.position)!==n+1))) return null;
+  const total = media.reduce((n,m)=>n+Number(m["track-count"]),0);
+  if (total !== 28 || Number(source._apple_album_track_count) !== total) return null;
+  const medium = media.find(m=>Number(m.position)===disc);
+  const targets = (medium?.tracks ?? []).filter(t=>Number(t.position)===position);
+  if (targets.length !== 1) return null;
+  const target = targets[0], recording = target.recording;
+  const targetDuration = Number(target.length ?? recording?.length ?? 0);
+  const difference = Math.abs(targetDuration-duration);
+  if (!target.title || !recording?.id || !(targetDuration>0) || difference >= 5000 ||
+      !(recording["artist-credit"] ?? []).some(c=>c.artist?.id===artistId) ||
+      !isMusicBrainzAudioCandidate(recording,release) ||
+      !versionAttributesMatch([source.name,source.album],[target.title,recording.disambiguation,release.title,...(release["release-group"]["secondary-types"] ?? [])])) return null;
+  const credit = list => (list ?? []).map(c=>(c.name ?? c.artist?.name ?? "")+(c.joinphrase ?? "")).join("");
+  const artist = credit(target["artist-credit"] ?? recording["artist-credit"]);
+  const albumArtist = credit(release["artist-credit"]);
+  if (!artist || !albumArtist) return null;
+  const identity = {
+    confirmed:true, method:"explicit_soul_power_release_position",
+    recording_mbid:recording.id, release_mbid:releaseId, release_group_mbid:groupId, artist_mbid:artistId,
+    artist, track:target.title, album:release.title, album_artist:albumArtist,
+    release_group:release["release-group"].title, release_group_release_mbids:[releaseId],
+    release_track_count:total, release_track_number_confirmed:true, native_release_metadata:true,
+    version_attributes:versionAttributes(target.title,recording.disambiguation,release.title,...(release["release-group"]["secondary-types"] ?? [])),
+    position_evidence:{apple_album_id:source._apple_album_id,disc_number:disc,track_number:position,
+      album_track_number:media.filter(m=>Number(m.position)<disc).reduce((n,m)=>n+Number(m["track-count"]),0)+position,
+      duration_difference_ms:difference}
+  };
+  const display = {artist,track:target.title,album:release.title,album_artist:albumArtist,
+    script:release["text-representation"]?.script ?? null,
+    artist_credit:target["artist-credit"] ?? recording["artist-credit"],
+    recording_artist_credit:recording["artist-credit"],album_artist_credit:release["artist-credit"]};
+  await kv?.put(`mb-release-display:v4:${releaseId}:${recording.id}`,JSON.stringify(display),{expirationTtl:604800}).catch(()=>void 0);
+  await kv?.put(key,JSON.stringify({identity,checked_at_iso:new Date().toISOString()}),{expirationTtl:604800}).catch(()=>void 0);
+  return identity;
+}
+function findSoulPowerLastFmPositionTrack(albumInfo, mapped, identity) {
+  if (identity?.method !== "explicit_soul_power_release_position" ||
+      identity.release_mbid !== "b3cf66e4-0938-4ca4-b8c4-3cd86a7b47b8" ||
+      normalizeCatalogText(albumInfo?.name) !== normalizeCatalogText("Soul Power Live") ||
+      normalizeCatalogText(albumInfo?.artist) !== normalizeCatalogText(mapped.artist)) return null;
+  const tracks = albumInfo?.tracks?.track;
+  if (!Array.isArray(tracks) || tracks.length !== 28 ||
+      [...tracks].sort((a,b)=>Number(a["@attr"]?.rank)-Number(b["@attr"]?.rank)).some((t,i)=>Number(t["@attr"]?.rank)!==i+1)) return null;
+  const position = Number(identity.position_evidence?.album_track_number);
+  const matches = tracks.filter(t=>Number(t["@attr"]?.rank)===position &&
+    catalogTitleMatchScore(identity.track,t.name)===100);
+  // Apple and MB already verified the recording duration; Last.fm's displayed
+  // duration may be wrong and must not replace it or select another release.
+  return matches.length===1 ? matches[0] : null;
+}
+function applySoulPowerAlbumDisplay(mapped, variants) {
+  const source = variants.find(v => v._is_source_storefront);
+  if (source?._apple_album_id !== "917203187" || source._apple_album_upc !== "825646245390" ||
+      source._apple_artist_ids?.[0] !== "16789930") return mapped;
+  // User-authorized display-only exception for this exact Apple album.
+  // Do not infer or alter any Recording/Release identity from the album alias.
+  return {...mapped, album:"Soul Power Live", _soul_power_album_exception:true};
+}
 function applyVerifiedNativeArtistFallback(mapped, evidence) {
+  if (isVerifiedAppleClassicalTrack(mapped)) return mapped;
   if (evidence?.method !== "musicbrainz_primary_artist_region" || !evidence.artist_mbid ||
       !evidence.primary_artist || !evidence.name || !evidence.region ||
       evidence.country === "CN") return mapped;
@@ -2950,16 +3303,69 @@ function applyVerifiedNativeArtistFallback(mapped, evidence) {
   if (!nativeScript) return mapped;
   const replace = credit => {
     if (credit === evidence.primary_artist) return evidence.name;
-    for (const join of [" & ",", "]) {
+    for (const join of [" & ",", "," with "," feat. "," feat "," featuring "," ft. "," ft "," and "," x "," × ","、","／"," / "]) {
       const prefix = evidence.primary_artist + join;
       if (credit?.startsWith(prefix)) return evidence.name + credit.slice(evidence.primary_artist.length);
     }
     return credit;
   };
   const artist = replace(mapped.artist);
-  if (artist === mapped.artist) return mapped;
-  return {...mapped,artist,album_artist:replace(mapped.album_artist),
+  const album_artist = replace(mapped.album_artist);
+  if (artist === mapped.artist && album_artist === mapped.album_artist) return mapped;
+  return {...mapped,artist,album_artist,
     _native_artist_fallback:true,_artist_identity_diagnostics:{method:"musicbrainz_native_artist_fallback",artist_mbid:evidence.artist_mbid,source_name:evidence.primary_artist,canonical_name:evidence.name}};
+}
+function applyConfirmedNativeArtistCredits(mapped, display, identity, variants) {
+  if (!identity?.confirmed || !identity.recording_mbid || !identity.release_mbid || !display ||
+      isVerifiedAppleClassicalTrack(mapped) || variants.some(isVerifiedAppleClassicalTrack)) return mapped;
+  const recordingCredits = display.recording_artist_credit ?? display.artist_credit ?? [];
+  if (identity.artist_mbid && !recordingCredits.some(c=>c.artist?.id === identity.artist_mbid)) return mapped;
+  const traditionalRegions = ["TW","HK","MO","SG","MY"];
+  const knownAppleNames = id => variants.flatMap(v=>{
+    const e=v._artist_region_evidence;
+    const storefront={TW:"tw",HK:"hk",MO:"mo",SG:"tw",MY:"tw"}[e?.country];
+    if (!storefront || e?.artist_mbid !== id || !e.primary_apple_artist_id ||
+        v._apple_storefront !== storefront || v._apple_artist_ids?.[0] !== e.primary_apple_artist_id) return [];
+    const name=v._apple_artist_names?.[0] || (v._apple_artist_ids?.length===1 ? v.artist : null);
+    return name ? [name] : [];
+  });
+  const replacements=[];
+  const rewrite = (value, credits) => {
+    if (!value || !credits?.length || credits.length>32) return value;
+    const escape = text => text.replace(/[\\^$.*+?()[\]{}|]/g,"\\$&");
+    const rows=credits.map(c=>{
+      const artist=c.artist,apple=artist?.id ? [...new Set(knownAppleNames(artist.id))] : [];
+      const aliases=[...new Set([c.name,artist?.name,...apple].filter(Boolean))];
+      let native=apple.length===1 ? apple[0] : null;
+      if (!native && artist?.id && artist.name && artist.country && artist.country!=="CN") {
+        const letters=[...artist.name].filter(char=>/\p{L}/u.test(char));
+        const traditional=traditionalRegions.includes(artist.country) &&
+          chineseCatalogEquivalent(c.name ?? artist.name,artist.name) &&
+          letters.some(char=>CHINESE_COMPARISON_MAP[char] && CHINESE_COMPARISON_MAP[char]!==char);
+        const nonChinese=letters.some(char=>!/[ \p{Script=Latin}\p{Script=Han}]/u.test(char)) ||
+          artist.country==="JP" && letters.some(char=>/\p{Script=Han}/u.test(char));
+        if (traditional || nonChinese) native=artist.name;
+      }
+      return {credit:c,aliases,native};
+    });
+    if (rows.some(r=>!r.aliases.length)) return value;
+    // Match the entire structured credit. Delimiters inside band names are
+    // literal text; do not split arbitrary strings or replace name substrings.
+    const pattern="^"+rows.map(r=>"("+r.aliases.sort((a,b)=>b.length-a.length).map(escape).join("|")+")"+
+      escape(r.credit.joinphrase ?? "")).join("")+"$";
+    const match=new RegExp(pattern,"u").exec(value);
+    if (!match) return value;
+    return rows.map((r,i)=>{
+      const name=r.native ?? match[i+1];
+      if (name!==match[i+1]) replacements.push({artist_mbid:r.credit.artist.id,source_name:match[i+1],native_name:name});
+      return name+(r.credit.joinphrase ?? "");
+    }).join("");
+  };
+  const artist=rewrite(mapped.artist,display.artist_credit);
+  const album_artist=rewrite(mapped.album_artist,display.album_artist_credit);
+  if (artist===mapped.artist && album_artist===mapped.album_artist) return mapped;
+  return {...mapped,artist,album_artist,_native_artist_fallback:true,
+    _native_artist_credit_fallback:true,_native_artist_credit_diagnostics:replacements};
 }
 function successfulMappingFingerprint(source) {
   if (!source?.catalog_id || !source._apple_album_id || !source._apple_album_upc || !source.isrc || !source.duration_ms) return null;
@@ -3000,8 +3406,13 @@ async function reuseVerifiedHistoricalMapping(mapped, variants, apiKey, kv) {
   await kv.put(key,JSON.stringify({verified:true,fingerprint,artist:row.artist,track:row.track,album:row.album}),{expirationTtl:604800}).catch(()=>void 0);
   return apply(row,native);
 }
+function isVerifiedAppleClassicalTrack(track) {
+  return (track?._apple_genre_names ?? []).some(g => /\bclassical\b|古典|クラシック|클래식|klassik|classique|clásica|classica/iu.test(g));
+}
 function preserveMainlandSourceDisplay(mapped, variants) {
   const source = variants.find(v => v._is_source_storefront && v._apple_storefront === "cn");
+  if (isVerifiedAppleClassicalTrack(source)) return mapped;
+  if (hasShunzaNativeRegionPolicy(source)) return mapped;
   const evidence = source?._artist_region_evidence;
   if (evidence?.country !== "CN" || !evidence.artist_mbid ||
       !evidence.primary_apple_artist_id || source._apple_artist_ids?.[0] !== evidence.primary_apple_artist_id) return mapped;
@@ -3021,6 +3432,7 @@ function nativeDisplayOverMb(display, candidates, identity) {
   }) ?? null;
 }
 function preserveNativeHkTwArtist(mapped, variants, mbDisplay) {
+  if (variants.some(isVerifiedAppleClassicalTrack)) return mapped;
   const names = new Map();
   for (const v of variants) {
     const e = v._artist_region_evidence;
@@ -3043,9 +3455,9 @@ async function enrichTrackForLastFm(track, devToken, musicUserToken, apiKey, kv,
     appleVariants = await getAppleCatalogVariants(track, devToken, musicUserToken, kv);
     for (let i = 0; i < appleVariants.length; i++) appleVariants[i] = normalizeVerifiedHariArtist(appleVariants[i]);
     const provisionalPreferred = choosePreferredAppleTrack(track, appleVariants, true);
-    let identity = null;
+    let identity = await resolveSoulPowerReleasePosition(appleVariants, kv).catch(()=>null);
     try {
-      identity = await resolveMusicBrainzIdentity(provisionalPreferred, appleVariants.length > 0 ? appleVariants : [provisionalPreferred], kv);
+      if (!identity) identity = await resolveMusicBrainzIdentity(provisionalPreferred, appleVariants.length > 0 ? appleVariants : [provisionalPreferred], kv);
     } catch (err) {
       if (!shouldDeferIdentityNormalizationFailure(err)) throw err;
       identity = await resolveMusicBrainzIdentityViaLastFmRelease(
@@ -3076,10 +3488,11 @@ async function enrichTrackForLastFm(track, devToken, musicUserToken, apiKey, kv,
       if (regional) identity = regional.identity;
     }
     if (!identity) identity = await resolveAppleAlbumCompanion(appleVariants, kv).catch(() => null);
+    reconcileFayeWongRegionEvidence(appleVariants,identity);
     if (!identity && appleVariants._apple_native_lookup_transient === true && !trustedNativeAppleFallback(appleVariants)) {
       throw new Error("apple_native_search_transient_failure:unconfirmed_identity");
     }
-    identity = await resolveNativeReleaseMetadata(identity, appleVariants, kv);
+    if (identity?.method !== "explicit_soul_power_release_position") identity = await resolveNativeReleaseMetadata(identity, appleVariants, kv);
     await rememberAppleAlbumCompanion(appleVariants, identity, kv).catch(() => void 0);
     const confirmedAppleVariants = filterMusicBrainzConfirmedAppleVariants(appleVariants, identity);
     // These candidates have already passed the final release gate.
@@ -3112,6 +3525,7 @@ async function enrichTrackForLastFm(track, devToken, musicUserToken, apiKey, kv,
       mapped = {...mapped, artist:preferred.artist, name:preferred.name, album:preferred.album, album_artist:preferred.album_artist,
         _artist_region_evidence:preferred._artist_region_evidence};
     }
+    reconcileFayeWongRegionEvidence(appleVariants,identity);
     const mbDisplay = await confirmedMusicBrainzDisplay(identity, kv);
     if (mbDisplay) {
       const verifiedCandidates = confirmedAppleVariants.map(v => ({...v, _apple_release_equivalence_requires_musicbrainz:false}));
@@ -3119,15 +3533,17 @@ async function enrichTrackForLastFm(track, devToken, musicUserToken, apiKey, kv,
       const canonical = preserveMainlandSourceDisplay(preserveNativeHkTwArtist(nativeDisplay ? {...mapped, artist:nativeDisplay.artist, name:nativeDisplay.name, album:nativeDisplay.album, album_artist:nativeDisplay.album_artist} : {...mapped, artist:mbDisplay.artist, name:mbDisplay.track, album:mbDisplay.album, album_artist:mbDisplay.album_artist}, confirmedAppleVariants, mbDisplay), confirmedAppleVariants);
       // Artwork is checked for the final MB fields, never used to choose them.
       const info = await getLastFmAlbumInfo(apiKey, canonical.album_artist, canonical.album).catch(() => null);
+      const soulPowerPositionTrack = findSoulPowerLastFmPositionTrack(info,canonical,identity);
       mapped = {...canonical, mbid:identity.recording_mbid, mbid_kind:"recording", _metadata_source:canonical._metadata_source === "verified_mainland_apple_source" ? canonical._metadata_source : nativeDisplay ? "verified_apple_native_over_mb_script" : "musicbrainz_release_track",
-        _lastfm_artwork_match:Boolean(lastFmAlbumHasRealArtwork(info) && findLastFmAlbumTrack(info, canonical, {title:canonical.name,length:canonical.duration_ms}))};
+        _soul_power_lastfm_position_match:soulPowerPositionTrack ? true : undefined,
+        _lastfm_artwork_match:Boolean(lastFmAlbumHasRealArtwork(info) && (identity.method === "explicit_soul_power_release_position" ? soulPowerPositionTrack : findLastFmAlbumTrack(info, canonical, {title:canonical.name,length:canonical.duration_ms})))};
     } else if (!identity?.confirmed) {
       mapped = await normalizeIndependentArtist(mapped, appleVariants.find(v => v._is_source_storefront) ?? preferred, kv).catch(() => mapped);
       const artistEvidence = appleVariants.find(v=>v._artist_region_evidence?.artist_mbid)?._artist_region_evidence ??
         await resolveArtistNativeRegion(track,kv).catch(()=>null);
       mapped = applyVerifiedNativeArtistFallback(mapped,artistEvidence);
     }
-    mapped = await reuseVerifiedHistoricalMapping(mapped, confirmedAppleVariants, apiKey, kv).catch(()=>mapped);
+    if (identity?.method !== "explicit_soul_power_release_position") mapped = await reuseVerifiedHistoricalMapping(mapped, confirmedAppleVariants, apiKey, kv).catch(()=>mapped);
     const albumException = applyLuoBeijingHongKongAppleDisplay(mapped, confirmedAppleVariants);
     if (albumException !== mapped) {
       const info = await getLastFmAlbumInfo(apiKey,normalizeLastFmAlbumArtist(albumException.album_artist),albumException.album).catch(()=>null);
@@ -3136,9 +3552,37 @@ async function enrichTrackForLastFm(track, devToken, musicUserToken, apiKey, kv,
     // Artist identity is independent of whether a recording/release was accepted.
     const finalArtistEvidence = appleVariants.find(v=>v._artist_region_evidence?.artist_mbid)?._artist_region_evidence;
     if (finalArtistEvidence) mapped = applyVerifiedNativeArtistFallback(mapped,finalArtistEvidence);
+    const mixedRegionDisplay=applyMixedRegionMusicBrainzDisplay(mapped,mbDisplay,identity);
+    if (mixedRegionDisplay !== mapped) {
+      const info=await getLastFmAlbumInfo(apiKey,normalizeLastFmAlbumArtist(mixedRegionDisplay.album_artist),mixedRegionDisplay.album).catch(()=>null);
+      mapped={...mixedRegionDisplay,_lastfm_artwork_match:Boolean(lastFmAlbumHasRealArtwork(info) && findLastFmAlbumTrack(info,mixedRegionDisplay,{title:mixedRegionDisplay.name,length:mixedRegionDisplay.duration_ms}))};
+    }
+    const classicalArtistDisplay=applyClassicalMusicBrainzArtistCredits(mapped,appleVariants,mbDisplay,identity);
+    if (classicalArtistDisplay !== mapped && (classicalArtistDisplay.artist !== mapped.artist || classicalArtistDisplay.album_artist !== mapped.album_artist)) {
+      const info=await getLastFmAlbumInfo(apiKey,normalizeLastFmAlbumArtist(classicalArtistDisplay.album_artist),classicalArtistDisplay.album).catch(()=>null);
+      mapped={...classicalArtistDisplay,_lastfm_artwork_match:Boolean(lastFmAlbumHasRealArtwork(info) && findLastFmAlbumTrack(info,classicalArtistDisplay,{title:classicalArtistDisplay.name,length:classicalArtistDisplay.duration_ms}))};
+    } else mapped=classicalArtistDisplay;
+    const nativeCredits=applyConfirmedNativeArtistCredits(mapped,mbDisplay,identity,appleVariants);
+    if (nativeCredits !== mapped) {
+      const info=await getLastFmAlbumInfo(apiKey,normalizeLastFmAlbumArtist(nativeCredits.album_artist),nativeCredits.album).catch(()=>null);
+      mapped={...nativeCredits,_lastfm_artwork_match:Boolean(lastFmAlbumHasRealArtwork(info) && findLastFmAlbumTrack(info,nativeCredits,{title:nativeCredits.name,length:nativeCredits.duration_ms}))};
+    }
     mapped = normalizeVerifiedHariArtist(mapped);
     // User-defined display policy must run after every metadata/display mapping.
     mapped = applyArtistDisplayOverride(mapped, identity);
+    const fayeDisplay = applyFayeWongDisplayOverride(mapped,identity);
+    if (fayeDisplay.artist !== mapped.artist || fayeDisplay.album_artist !== mapped.album_artist) {
+      const info = await getLastFmAlbumInfo(apiKey,normalizeLastFmAlbumArtist(fayeDisplay.album_artist),fayeDisplay.album).catch(()=>null);
+      mapped = {...fayeDisplay,_lastfm_artwork_match:Boolean(lastFmAlbumHasRealArtwork(info) && findLastFmAlbumTrack(info,fayeDisplay,{title:fayeDisplay.name,length:fayeDisplay.duration_ms}))};
+    } else mapped = fayeDisplay;
+    const soulPowerDisplay = applySoulPowerAlbumDisplay(mapped, appleVariants);
+    if (soulPowerDisplay.album !== mapped.album) {
+      const info = await getLastFmAlbumInfo(apiKey,normalizeLastFmAlbumArtist(soulPowerDisplay.album_artist),soulPowerDisplay.album).catch(()=>null);
+      mapped = {...soulPowerDisplay,_lastfm_artwork_match:Boolean(lastFmAlbumHasRealArtwork(info) && findLastFmAlbumTrack(info,soulPowerDisplay,{title:soulPowerDisplay.name,length:soulPowerDisplay.duration_ms}))};
+    } else mapped = soulPowerDisplay;
+    // Final display authority for this explicit artist policy, after MB,
+    // Last.fm, historical reuse and every other presentation mapping.
+    mapped = await finalizeShunzaNativeDisplay(mapped,appleVariants,identity,apiKey);
     return {
       ...mapped,
       album_artist: normalizeLastFmAlbumArtist(mapped.album_artist),
@@ -3157,19 +3601,23 @@ async function enrichTrackForLastFm(track, devToken, musicUserToken, apiKey, kv,
         recording_mbid: identity.recording_mbid,
         release_mbid: identity.release_mbid,
         release_group_mbid: identity.release_group_mbid,
-        method: identity.method
+        source_release_mbid: identity.source_release_mbid,
+        native_release_metadata: identity.native_release_metadata === true,
+        native_release_equivalence: identity.native_release_equivalence,
+        method: identity.method,
+        position_evidence: identity.position_evidence
       } : null
     };
   } catch (err) {
     console.warn(`Identity normalization skipped for "${track.artist}":`, err);
     if (shouldDeferIdentityNormalizationFailure(err)) throw err;
-    return {
+    return finalizeShunzaNativeDisplay(applySoulPowerAlbumDisplay({
       ...track,
       mbid: "",
       mbid_kind: "",
       _identity_source: "apple_fallback",
       _identity_error: err instanceof Error ? err.message : String(err)
-    };
+    }, appleVariants),appleVariants,null,apiKey);
   }
 }
 function signParams(params, sharedSecret) {
@@ -4253,7 +4701,17 @@ function recoveryPreview(plays) {
     lastfm_artwork_match: p.track._lastfm_artwork_match === true,
     historical_mapping_reused: p.track._historical_mapping_reused === true,
     native_artist_fallback: p.track._native_artist_fallback === true,
+    native_artist_credit_fallback: p.track._native_artist_credit_fallback === true,
+    native_artist_credit_diagnostics: p.track._native_artist_credit_diagnostics ?? null,
     apple_native_album_exception: p.track._apple_native_album_exception === true,
+    soul_power_album_exception: p.track._soul_power_album_exception === true,
+    soul_power_position_identity: p.track._musicbrainz_identity_diagnostics?.method === "explicit_soul_power_release_position",
+    soul_power_lastfm_position_match: p.track._soul_power_lastfm_position_match === true,
+    classical_mb_artist_credits: p.track._classical_mb_artist_credits === true,
+    faye_wong_display_override: p.track._faye_wong_display_override === true,
+    shunza_native_display_override: p.track._shunza_native_display_override === true,
+    shunza_native_fields_override: p.track._shunza_native_fields_override === true,
+    shunza_native_fields_diagnostics: p.track._shunza_native_fields_diagnostics ?? null,
     isrc: p.track.isrc,
     catalog_id: p.track.catalog_id,
     apple_variants: p.track._apple_variant_diagnostics,
@@ -4446,7 +4904,7 @@ var ScrobbleCoordinator = class {
       seq = (await this.state.storage.get("diagnostic:sequence") ?? 0) + 1;
       await this.state.storage.put("diagnostic:sequence", seq);
     } catch { console.error("diagnostic_storage_unavailable"); return pollAndScrobble(this.env, isManual); }
-    const trace = { schema: 1, version: "0.3.111", seq, source, manual: isManual, started_at: new Date().toISOString(), stage: "started", apple_pages: [], lastfm_attempts: [] };
+    const trace = { schema: 1, version: "0.3.128", seq, source, manual: isManual, started_at: new Date().toISOString(), stage: "started", apple_pages: [], lastfm_attempts: [] };
     const save = async () => {
       try {
         const bytes = await encodeDiagnostic(trace);
@@ -4510,7 +4968,7 @@ var ScrobbleCoordinator = class {
       const lastAlarmStartedIso = await this.state.storage.get("last_alarm_started_iso") ?? null;
       const lastAlarmCompletedIso = await this.state.storage.get("last_alarm_completed_iso") ?? null;
       return json({
-        runtime_version: "0.3.111",
+        runtime_version: "0.3.128",
         alarm_supported: true,
         alarm_scheduled: nextAlarm !== null,
         next_alarm_iso: nextAlarm === null ? null : new Date(nextAlarm).toISOString(),
@@ -4604,7 +5062,18 @@ var index_default = {
         {
           ok: true,
           service: "aScrobble-scrobbler",
-          version: "0.3.111",
+          version: "0.3.128",
+          shunza_verified_taiwan_final_fields: true,
+          shunza_native_traditional_display_policy: true,
+          confirmed_regional_native_musicbrainz_release: true,
+          same_year_release_date_tolerance: true,
+          confirmed_native_multi_artist_credits: true,
+          stefanie_moment_verified_album_title_alias: true,
+          chinese_you_title_writing_alias: true,
+          confirmed_faye_wong_identity_and_display: true,
+          explicit_soul_power_release_position: true,
+          explicit_soul_power_album_display: true,
+          musicbrainz_compilation_classification_not_identity_gate: true,
           cross_isrc_official_release_fallback: true,
           regional_missing_tracks_native_metadata: true,
           verified_single_release_equivalence: true,

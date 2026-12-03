@@ -48,7 +48,7 @@ function harness(
     runtime: {
       recording_issue: undefined as Runtime["recording_issue"],
       enabled: false,
-      algorithm_version: "0.3.111",
+      algorithm_version: "0.3.128",
       algorithm_sha256: algorithmHash,
       pending_identity: 0,
       pending_submission: 0,
@@ -59,7 +59,7 @@ function harness(
     artworkStatus: 200,
     artworkError: null as Error | null,
     artworkResponse: null as ((catalogId: string) => Promise<Response>) | null,
-    version: "0.3.111",
+    version: "0.3.128",
     hash: algorithmHash,
     healthResponse: null as (() => Response) | null,
     tokenResponse: null as (() => Response) | null,
@@ -315,7 +315,7 @@ function existingWorkerSettings() {
     compatibility_date: "2026-09-08",
     bindings: [
       { type: "plain_text", name: "INSTALLATION_ID", text: initial.marker },
-      { type: "plain_text", name: "INSTALLER_ALGORITHM", text: "0.3.111" },
+      { type: "plain_text", name: "INSTALLER_ALGORITHM", text: "0.3.128" },
       {
         type: "plain_text",
         name: "DEPLOYMENT_ACCOUNT_ID",
@@ -400,7 +400,7 @@ it.each([
   },
   {
     name: "missing hash",
-    response: () => Response.json({ version: "0.3.111" }),
+    response: () => Response.json({ version: "0.3.128" }),
   },
   {
     name: "invalid version type",
@@ -1613,9 +1613,9 @@ it("requires an in-place backend update before creating an authorization transac
   const h = harness();
   h.fixture.healthResponse = () =>
     Response.json({
-      version: "0.3.111",
+      version: "0.3.128",
       algorithm_sha256:
-        "531b2090c8a640c059cf0f713c53192099ee3a9da1f25243df39622ada3a2794",
+        "9b696e40e06b2c01691e15a66bcaa2e0c8888b5c9302f0bae665ae0e8dc463ba",
     });
   const service = createEmilService();
   await service.ready;
@@ -1741,92 +1741,101 @@ it("updates only the owned existing Worker under the installation lock and prese
   expect(h.createTab).toHaveBeenCalledOnce();
 });
 
-it("offers an in-place upgrade for the known previous release and authenticates its read-only preflight before uploading 0.3.111", async () => {
-  const h = harness();
-  h.fixture.version = previousAlgorithm.version;
-  h.fixture.hash = previousAlgorithm.hash;
-  h.fixture.runtime.algorithm_version = previousAlgorithm.version;
-  h.fixture.runtime.algorithm_sha256 = previousAlgorithm.hash;
-  h.fixture.runtime.enabled = true;
-  h.fixture.runtime.records = [
-    { track: "Preserved song", artist: "Artist", track_id: "1001" },
-  ];
-  const originalRecords = structuredClone(h.fixture.runtime.records);
-  const service = createEmilService();
-  await expect(service.ready).rejects.toMatchObject({
-    code: "backend_upgrade_required",
-  });
-  expect(service.getSnapshot()).toMatchObject({
-    installation: initial,
-    verified: false,
-    fresh: false,
-    error: {
-      title: "个人后台需要升级",
-      recovery: "backend_update",
-      action: "重新连接 Cloudflare",
-    },
-  });
-  expect(writes(h.network)).toHaveLength(0);
-  await service.cloudAccounts("test-token-".repeat(4));
-  const oldSettings = existingWorkerSettings();
-  oldSettings.bindings.find(
-    (binding) => binding.name === "INSTALLER_ALGORITHM",
-  )!.text = previousAlgorithm.version;
-  h.fixture.settingsResponse = () =>
-    Response.json({ success: true, result: oldSettings });
-  h.fixture.onUpload = () => {
-    h.fixture.version = algorithmVersion;
-    h.fixture.hash = algorithmHash;
-    h.fixture.runtime.algorithm_version = algorithmVersion;
-    h.fixture.runtime.algorithm_sha256 = algorithmHash;
-  };
-  h.network.mockClear();
-  await service.updateBackend("", initial.account);
-  expect(writes(h.network)).toHaveLength(1);
-  expect(writes(h.network)[0][1]?.method).toBe("PUT");
-  const preflight = h.network.mock.calls.filter(([url]) =>
-    ["/api/v1/connections", "/api/v1/recording"].includes(
-      new URL(String(url)).pathname,
-    ),
-  );
-  expect(preflight).toHaveLength(4);
-  expect(
-    preflight.every(
-      ([, init]) =>
-        (init?.headers as Record<string, string>)["x-ascrobble-auth"] ===
-        initial.key,
-    ),
-  ).toBe(true);
-  expect(installationWrites(h)).toHaveLength(0);
-  expect(service.getSnapshot()).toMatchObject({
-    installation: initial,
-    verified: true,
-    fresh: true,
-    runtime: {
-      enabled: true,
-      algorithm_version: "0.3.111",
-      records: originalRecords,
-    },
-    error: null,
-  });
-  const metadata = JSON.parse(
-    String((writes(h.network)[0][1]?.body as FormData).get("metadata")),
-  );
-  expect(
-    metadata.bindings.find(
-      (binding: { name: string }) => binding.name === "INSTALLER_ALGORITHM",
-    ),
-  ).toEqual({
-    name: "INSTALLER_ALGORITHM",
-    type: "plain_text",
-    text: algorithmVersion,
-  });
-  expect(
-    metadata.bindings.find(
-      (binding: { name: string }) => binding.name === "SCROBBLE_COORDINATOR",
-    ),
-  ).toEqual({ name: "SCROBBLE_COORDINATOR", type: "inherit" });
-});
+it.each([
+  previousAlgorithm,
+  {
+    version: "0.3.111",
+    hash: "531b2090c8a640c059cf0f713c53192099ee3a9da1f25243df39622ada3a2794",
+  },
+])(
+  "offers an in-place upgrade for the known previous release and authenticates its read-only preflight before uploading 0.3.128",
+  async (release) => {
+    const h = harness();
+    h.fixture.version = release.version;
+    h.fixture.hash = release.hash;
+    h.fixture.runtime.algorithm_version = release.version;
+    h.fixture.runtime.algorithm_sha256 = release.hash;
+    h.fixture.runtime.enabled = true;
+    h.fixture.runtime.records = [
+      { track: "Preserved song", artist: "Artist", track_id: "1001" },
+    ];
+    const originalRecords = structuredClone(h.fixture.runtime.records);
+    const service = createEmilService();
+    await expect(service.ready).rejects.toMatchObject({
+      code: "backend_upgrade_required",
+    });
+    expect(service.getSnapshot()).toMatchObject({
+      installation: initial,
+      verified: false,
+      fresh: false,
+      error: {
+        title: "个人后台需要升级",
+        recovery: "backend_update",
+        action: "重新连接 Cloudflare",
+      },
+    });
+    expect(writes(h.network)).toHaveLength(0);
+    await service.cloudAccounts("test-token-".repeat(4));
+    const oldSettings = existingWorkerSettings();
+    oldSettings.bindings.find(
+      (binding) => binding.name === "INSTALLER_ALGORITHM",
+    )!.text = release.version;
+    h.fixture.settingsResponse = () =>
+      Response.json({ success: true, result: oldSettings });
+    h.fixture.onUpload = () => {
+      h.fixture.version = algorithmVersion;
+      h.fixture.hash = algorithmHash;
+      h.fixture.runtime.algorithm_version = algorithmVersion;
+      h.fixture.runtime.algorithm_sha256 = algorithmHash;
+    };
+    h.network.mockClear();
+    await service.updateBackend("", initial.account);
+    expect(writes(h.network)).toHaveLength(1);
+    expect(writes(h.network)[0][1]?.method).toBe("PUT");
+    const preflight = h.network.mock.calls.filter(([url]) =>
+      ["/api/v1/connections", "/api/v1/recording"].includes(
+        new URL(String(url)).pathname,
+      ),
+    );
+    expect(preflight).toHaveLength(4);
+    expect(
+      preflight.every(
+        ([, init]) =>
+          (init?.headers as Record<string, string>)["x-ascrobble-auth"] ===
+          initial.key,
+      ),
+    ).toBe(true);
+    expect(installationWrites(h)).toHaveLength(0);
+    expect(service.getSnapshot()).toMatchObject({
+      installation: initial,
+      verified: true,
+      fresh: true,
+      runtime: {
+        enabled: true,
+        algorithm_version: "0.3.128",
+        records: originalRecords,
+      },
+      error: null,
+    });
+    const metadata = JSON.parse(
+      String((writes(h.network)[0][1]?.body as FormData).get("metadata")),
+    );
+    expect(
+      metadata.bindings.find(
+        (binding: { name: string }) => binding.name === "INSTALLER_ALGORITHM",
+      ),
+    ).toEqual({
+      name: "INSTALLER_ALGORITHM",
+      type: "plain_text",
+      text: algorithmVersion,
+    });
+    expect(
+      metadata.bindings.find(
+        (binding: { name: string }) => binding.name === "SCROBBLE_COORDINATOR",
+      ),
+    ).toEqual({ name: "SCROBBLE_COORDINATOR", type: "inherit" });
+  },
+);
 
 it.each([
   {
@@ -1845,7 +1854,7 @@ it.each([
     error: "version_mismatch",
   },
 ])(
-  "does not verify a 0.3.111 health endpoint with inconsistent runtime identity $version / $hash",
+  "does not verify a 0.3.128 health endpoint with inconsistent runtime identity $version / $hash",
   async ({ version, hash, error }) => {
     const h = harness();
     h.fixture.runtime.algorithm_version = version;

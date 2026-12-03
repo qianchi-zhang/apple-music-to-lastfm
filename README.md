@@ -1,75 +1,58 @@
-# Apple Music to Last.fm · 余音
+<p align="center"><img src="apps/browser-extension/assets/brand-icon-128.png" width="80" height="80" alt=""></p>
 
-Connect Apple Music to Last.fm and keep a history of the music you listen to.
+<h1 align="center">Apple Music to Last.fm · 余音</h1>
 
-把 Apple Music 的聆听记录同步到 Last.fm，留住自己听过的歌。通过 Chrome 扩展完成连接，后台运行在自己的 Cloudflare 账户中，无需本地服务。
+<p align="center">在 Apple Music 听歌，在 Last.fm 留下自己的聆听历史。</p>
+<p align="center"><strong>简体中文</strong> · <a href="README.en.md">English</a></p>
+<p align="center"><a href="https://github.com/qianchi-zhang/apple-music-to-lastfm/releases">下载扩展</a> · <a href="docs/quick-start.md">安装指南</a> · <a href="docs/data-and-privacy.md">数据与隐私</a></p>
 
-**版本 0.1.0 · Chrome 103+ · 预览版**
+Apple Music 没有内置连接 Last.fm 的功能。我们想在照常听歌的同时，也能在 Last.fm 回看听过哪些歌，于是做了余音。在 Chrome 扩展中连接一次，由你自己 Cloudflare 账户里的 Worker 定时读取最近播放，把歌曲和播放时间提交到 Last.fm。关掉浏览器后也能继续记录。
 
-[下载预览版](https://github.com/qianchi-zhang/apple-music-to-lastfm/releases/tag/v0.1.0) · [安装指南](docs/quick-start.md) · [数据与隐私](docs/data-and-privacy.md) · [反馈问题](https://github.com/qianchi-zhang/apple-music-to-lastfm/issues)
+## 选择安装包
 
-## 为什么做这个工具
+| 获取方式          | 记录算法                                       | 下载或构建                                                                                                                                                                                                                                                 |
+| ----------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 公开预览版 v0.1.0 | 0.3.111                                        | 在[发布页](https://github.com/qianchi-zhang/apple-music-to-lastfm/releases/tag/v0.1.0)下载 `browser-extension.zip`。                                                                                                                                       |
+| main 开发版       | [0.3.128](docs/algorithm-alignment-0.3.128.md) | 打开 [main 分支的检查记录](https://github.com/qianchi-zhang/apple-music-to-lastfm/actions/workflows/ci.yml?query=branch%3Amain)，选取对应的成功运行，登录 GitHub 下载 `browser-extension` 产物。先解压外层归档，再解压其中的安装包。也可按下文从源码构建。 |
 
-我们用 Apple Music 听歌，也希望在 Last.fm 留下自己的聆听历史。但 Apple Music 没有内置直接连接 Last.fm 的功能。
+## 开始记录
 
-于是有了余音：连接两者，把听过的歌曲记录下来。完成设置并开启记录后，就可以继续按平时的习惯听歌，在 Last.fm 回看自己的音乐足迹。
+准备 Chrome 103 或以上版本，以及自己的 Apple Music、Cloudflare 和 Last.fm 账户。
 
-## 安装
+1. **安装扩展。** 解压上方选定的 `browser-extension.zip`。在 `chrome://extensions` 开启「开发者模式」，点击「加载已解压的扩展程序」，选择包含 `manifest.json` 的 `browser-extension` 文件夹。
+2. **部署个人后台。** 点击余音图标，用仅限目标账户的 Cloudflare API Token 部署 Worker。Token 需要三项权限，分别是 **Workers KV 存储（编辑）**、**Workers 脚本（编辑）** 和 **帐户设置（读取）**。[获取 Token 的详细步骤](docs/cloudflare-token.md)
+3. **连接音乐账户。** 在同一 Chrome 打开一个 Apple Music 网页标签并登录，回到余音连接 Apple Music。按向导给出的回调地址创建自己的 Last.fm API 应用，填入 API Key 和 Shared Secret，再到 Last.fm 完成授权。
+4. **记录第一首歌。** 核对设置完成页显示的 Last.fm 用户名，点击「开始自动记录」，再播放一首新歌。首次开启从当前播放历史开始，较早的歌曲不会补传。
 
-1. 从 Release 下载 `browser-extension.zip` 并解压。
-2. 打开 `chrome://extensions`，开启开发者模式，点击「加载已解压的扩展程序」，选择包含 `manifest.json` 的 `browser-extension` 目录。
-3. 点击扩展图标，依次连接自己的 Cloudflare、Apple Music 和 Last.fm。
-4. 设置完成后点击「开始自动记录」，再正常播放新歌。
+## 查看与管理记录
 
-普通用户无需 npm。本版未上架 Chrome 商店；首次安装需要在官网申请 Cloudflare Token 和自己的 Last.fm API 应用。首次部署默认暂停，授权返回不会自动开启记录。
+「聆听记录」展示最近十首歌，按 Apple 原始曲目 ID 获取专辑封面。「查看更多」打开你的 Last.fm 主页，可在那里查看完整历史。后台通过轮询读取 Apple 最近播放，记录可能延迟，部分播放也可能遗漏。
 
-已安装开发版的用户，请用新包内容覆盖原加载目录，保留原路径，再重新加载原扩展、关闭旧控制台并重新打开。到「设置 → 更新个人后台」更新原实例一次，保留连接与记录；单独更新扩展不会更新云端代码。
+点击扩展右上角的记录状态即可暂停或恢复。云端会保存记录账本和待提交队列，暂停后这些数据仍然保留。后台请求和本地缓存的具体范围见[数据与隐私](docs/data-and-privacy.md)。
 
-## 功能
+> [!IMPORTANT]
+> **卸载前先暂停记录，并确认已暂停。** 禁用或卸载 Chrome 扩展后，已启用的 Worker 仍会运行。请提前在「设置」备份管理钥匙，卸载会清除本地安装信息，当前版本没有导入恢复界面。
 
-- 三步连接和同页 Last.fm 授权，中文错误提示与恢复入口。
-- 最近十首聆听记录、Apple 原曲目专辑封面、本机七天封面 URL 缓存，以及 Last.fm 主页入口。
-- 浅色、深色、跟随系统外观；支持键盘操作和窄屏布局。
-- Cloudflare 后台定时读取播放，关闭控制台后仍可运行；可随时暂停或恢复。
-- 运行故障显示具体原因；Last.fm 换账户时暂停，保留原账户的待提交歌曲。
+**更新已有安装**时，请用新包覆盖原先加载的文件夹，在 `chrome://extensions` 点击「重新加载」，关闭旧余音页面后重新打开。然后进入「设置 → 更新个人后台」，用原部署账户的 Token 原地更新 Worker，沿用已有连接和记录。
 
-页面只展示最近十首，云端另有账本、待处理队列及匹配缓存。[完整数据说明](docs/data-and-privacy.md)。
+## 本地开发
 
-## 注意事项
-
-**卸载或禁用扩展不会停止云端后台。** 卸载前请先暂停并确认，提前备份管理钥匙。暂停不删除账户凭据、待处理歌曲或 Last.fm 已接受的记录；当前没有丢失本地安装信息后的导入恢复界面。
-
-Apple 最近播放为轮询快照，存在识别延迟，不能保证捕获每次播放或恰好一次提交。本版不提供无限历史归档、导入其他部署或静默自动升级。部分歌曲名称显示规则尚未提供用户配置。
-
-发布前已有用户确认更新后台后新播放成功记录到 Last.fm。自动验证包含 802 项应用测试、31 项算法回归和安装包一致性检查；长时间运行、Windows 和完整暂停恢复仍需更多实机验证。测试样本使用公开元数据与合成账户标识，不携带真实凭据。
-
-## 开发
-
-需要 Node.js 22 或更新版本：
+使用 Node.js 22 或以上版本。在仓库根目录运行以下命令，安装依赖并打开使用模拟账号的本地预览。
 
 ```sh
 npm ci
+npm run preview:extension
+```
+
+预览默认位于 `http://127.0.0.1:8794/`，追加 `?demo=ledger` 可查看有十首歌曲的记录页。验证并构建扩展可运行以下命令。
+
+```sh
 npm run typecheck
 npm test
 npm run test:production
 npm run package:extension
 ```
 
-构建输出：`dist/site/browser-extension.zip` 和 `dist/browser-extension/`。GitHub Actions 执行同样的检查，上传 ZIP 与产物摘要，不部署个人后台。
+Chrome 可直接加载构建目录 `dist/browser-extension/`。可分发的安装包位于 `dist/site/browser-extension.zip`。后台入口和测试要求见[贡献指南](CONTRIBUTING.md)。
 
-`npm run preview:extension` 提供隔离模拟预览；它不读取真实账户，不部署服务，不能替代真实播放验收。
-
-| 目录                                  | 内容                                     |
-| ------------------------------------- | ---------------------------------------- |
-| `apps/browser-extension`              | 扩展控制台、连接助手及部署流程           |
-| `apps/worker/src/production-entry.ts` | 当前后台的授权、启停及调度适配           |
-| `apps/worker/production`              | 固定记录算法及随附许可证                 |
-| `packages`                            | 部分共享与保留的历史模块，非当前后台入口 |
-| `tests`、`scripts`                    | 回归样本、构建、打包及验证               |
-| `docs`                                | 安装、数据、算法及素材来源说明           |
-
-## 许可证
-
-[GPL-3.0](LICENSE) · [组件许可说明](THIRD_PARTY_NOTICES.md)
-
-[文档导航](docs/README.md) · [贡献指南](CONTRIBUTING.md) · [版本记录](CHANGELOG.md)
+[文档目录](docs/README.md) · [版本记录](CHANGELOG.md) · [反馈问题](https://github.com/qianchi-zhang/apple-music-to-lastfm/issues) · [GPL-3.0](LICENSE) · [组件许可](THIRD_PARTY_NOTICES.md)

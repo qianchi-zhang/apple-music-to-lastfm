@@ -1,5 +1,5 @@
 import { CloudflareError } from "./cloudflare";
-import { algorithmVersion, previousAlgorithm } from "./algorithm-release";
+import { algorithmVersion } from "./algorithm-release";
 
 export interface UiError {
   title: string;
@@ -145,7 +145,7 @@ const messages: Record<string, UiError> = {
   },
   backend_upgrade_required: {
     title: "个人后台需要升级",
-    detail: `当前个人后台使用 ${previousAlgorithm.version}。请重新连接 Cloudflare，将现有后台升级到 ${algorithmVersion}；已有账户、连接、存储和聆听记录都会保留。`,
+    detail: `当前个人后台需要升级。请重新连接 Cloudflare，将现有后台升级到 ${algorithmVersion}；已有账户、连接、存储和聆听记录都会保留。`,
     recovery: "backend_update",
     action: "重新连接 Cloudflare",
   },

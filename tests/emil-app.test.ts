@@ -143,9 +143,9 @@ async function launch(
     runtime: {
       recording_issue: options.recordingIssue,
       enabled: options.enabled ?? false,
-      algorithm_version: "0.3.111",
+      algorithm_version: "0.3.128",
       algorithm_sha256:
-        "531b2090c8a640c059cf0f713c53192099ee3a9da1f25243df39622ada3a2794",
+        "9b696e40e06b2c01691e15a66bcaa2e0c8888b5c9302f0bae665ae0e8dc463ba",
       pending_identity: 1,
       pending_submission: 2,
       stats: { total_scrobbled: options.records?.length ?? 0 },
@@ -272,10 +272,10 @@ async function launch(
       if (options.networkError) throw new TypeError("private-network-error");
       if (destination.pathname === "/health")
         return Response.json({
-          version: options.healthVersion ?? "0.3.111",
+          version: options.healthVersion ?? "0.3.128",
           algorithm_sha256:
             options.healthHash ??
-            "531b2090c8a640c059cf0f713c53192099ee3a9da1f25243df39622ada3a2794",
+            "9b696e40e06b2c01691e15a66bcaa2e0c8888b5c9302f0bae665ae0e8dc463ba",
           capabilities: {
             lastfm_extension_auth: options.lastfmExtensionAuth ?? true,
           },
@@ -529,7 +529,7 @@ it("retains backend recovery beside Apple connection errors when a version chang
     Response.json({
       version: "changed-after-load",
       algorithm_sha256:
-        "531b2090c8a640c059cf0f713c53192099ee3a9da1f25243df39622ada3a2794",
+        "9b696e40e06b2c01691e15a66bcaa2e0c8888b5c9302f0bae665ae0e8dc463ba",
     }),
   );
   select('[data-setup="apple"]').click();
@@ -671,8 +671,7 @@ it("offers a working upgrade entry for an installed 0.3.106 backend before its c
   });
   expect(element("global-error").hidden).toBe(false);
   expect(element("global-error").textContent).toContain("个人后台需要升级");
-  expect(element("global-error").textContent).toContain("0.3.106");
-  expect(element("global-error").textContent).toContain("0.3.111");
+  expect(element("global-error").textContent).toContain("0.3.128");
   expect(button("error-recovery").textContent).toBe("重新连接 Cloudflare");
   expect(
     h.network.mock.calls.every(

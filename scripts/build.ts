@@ -54,8 +54,8 @@ for (const name of themeStyleFiles)
   );
 await copyFile("dist/worker.js", "dist/browser-extension/worker.bundle.txt");
 await copyFile(
-  "apps/worker/production/worker-0.3.111.js",
-  "dist/browser-extension/algorithm-0.3.111.txt",
+  "apps/worker/production/worker-0.3.128.js",
+  "dist/browser-extension/algorithm-0.3.128.txt",
 );
 await copyFile("LICENSE", "dist/browser-extension/LICENSE");
 await copyFile(
@@ -108,7 +108,7 @@ await writeFile(
         "app.js",
         "background.js",
         "worker.bundle.txt",
-        "algorithm-0.3.111.txt",
+        "algorithm-0.3.128.txt",
         "LICENSE",
         "OpenCC-LICENSE.txt",
         ...extensionAssetFiles,

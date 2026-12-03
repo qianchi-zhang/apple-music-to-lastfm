@@ -1,4 +1,4 @@
-/** Account/setup adapter around the exact pinned 0.3.111 algorithm. */
+/** Account/setup adapter around the exact pinned 0.3.128 algorithm. */
 import {
   ScrobbleCoordinator as Algorithm,
   loadLedger,
@@ -410,9 +410,9 @@ export class ScrobbleCoordinator {
     return json({
       enabled,
       recording_issue: issue,
-      algorithm_version: "0.3.111",
+      algorithm_version: "0.3.128",
       algorithm_sha256:
-        "531b2090c8a640c059cf0f713c53192099ee3a9da1f25243df39622ada3a2794",
+        "9b696e40e06b2c01691e15a66bcaa2e0c8888b5c9302f0bae665ae0e8dc463ba",
       last_run_iso: ledger.last_run_iso ?? null,
       next_run_ms: enabled ? alarm : null,
       alarm_ms: alarm,
@@ -783,9 +783,9 @@ export default {
       return json({
         ok: true,
         service: "apple-music-scrobbler",
-        version: "0.3.111",
+        version: "0.3.128",
         algorithm_sha256:
-          "531b2090c8a640c059cf0f713c53192099ee3a9da1f25243df39622ada3a2794",
+          "9b696e40e06b2c01691e15a66bcaa2e0c8888b5c9302f0bae665ae0e8dc463ba",
         capabilities: {
           lastfm_extension_auth: true,
           apple_source_artwork: true,

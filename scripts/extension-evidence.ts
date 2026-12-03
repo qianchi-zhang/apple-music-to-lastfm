@@ -50,9 +50,9 @@ function archiveEntries(archive: Uint8Array): Map<string, Uint8Array> {
 }
 
 const expected =
-  "531b2090c8a640c059cf0f713c53192099ee3a9da1f25243df39622ada3a2794";
-const source = await readFile("apps/worker/production/worker-0.3.111.js"),
-  packaged = await readFile("dist/browser-extension/algorithm-0.3.111.txt");
+  "9b696e40e06b2c01691e15a66bcaa2e0c8888b5c9302f0bae665ae0e8dc463ba";
+const source = await readFile("apps/worker/production/worker-0.3.128.js"),
+  packaged = await readFile("dist/browser-extension/algorithm-0.3.128.txt");
 if (sha(source) !== expected || sha(source) !== sha(packaged))
   throw Error("Algorithm differs from pinned production source");
 const worker = await readFile("dist/worker.js"),
@@ -64,6 +64,14 @@ const manifest = JSON.parse(
 );
 const zip = await readFile("dist/site/browser-extension.zip");
 const archive = archiveEntries(zip);
+for (const [name, built] of [
+  ["algorithm-0.3.128.txt", source],
+  ["worker.bundle.txt", worker],
+] as const) {
+  const archived = archive.get("browser-extension/" + name);
+  if (!archived || sha(archived) !== sha(built))
+    throw Error("Archived deployment file differs from build: " + name);
+}
 if (archive.has("browser-extension/app.css"))
   throw Error("Archive still contains the previous app.css stylesheet");
 const uiArtifacts = await Promise.all(
@@ -95,7 +103,7 @@ await writeFile(
     {
       checkedAt: new Date().toISOString(),
       extensionVersion: manifest.version,
-      algorithmVersion: "0.3.111",
+      algorithmVersion: "0.3.128",
       algorithmSha256: expected,
       algorithmBytes: source.length,
       exactAlgorithmCopy: true,
@@ -116,5 +124,5 @@ await writeFile(
 console.log(
   "Verified extension " +
     manifest.version +
-    " contains exact 0.3.111 algorithm, current deployment payload and selected UI sources.",
+    " contains exact 0.3.128 algorithm, current deployment payload and selected UI sources.",
 );
