@@ -4,22 +4,21 @@
 
 <p align="center">Keep a Last.fm history of the music you play on Apple Music.</p>
 <p align="center"><a href="README.md">简体中文</a> · <strong>English</strong></p>
-<p align="center"><a href="https://github.com/qianchi-zhang/apple-music-to-lastfm/releases">Download the extension</a> · <a href="#get-started">Get started</a> · <a href="docs/data-and-privacy.md">Data and privacy (中文)</a></p>
+<p align="center"><a href="https://github.com/qianchi-zhang/apple-music-to-lastfm/releases/download/v0.1.1/browser-extension.zip">Download the extension</a> · <a href="#get-started">Get started</a> · <a href="docs/data-and-privacy.md">Data and privacy (中文)</a></p>
 
 Apple Music has no built-in Last.fm connection. We wanted to keep listening as usual and still be able to look back at the songs we played. Connect your accounts once through the Chrome extension. A Worker in your own Cloudflare account periodically reads your recent plays and sends each matched track and its play time to Last.fm. It keeps running when you close the browser.
 
-## Choose a build
+## Download the extension
 
-| Build                     | Recording engine                                      | Where to get it                                                                                                                                                                                                                                                                                                                             |
-| ------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Public preview v0.1.1     | 0.3.128                                               | Download `browser-extension.zip` from the [release](https://github.com/qianchi-zhang/apple-music-to-lastfm/releases/tag/v0.1.1).                                                                                                                                                                                                            |
-| Development build on main | [0.3.128 (中文)](docs/algorithm-alignment-0.3.128.md) | Choose the corresponding successful [main workflow run](https://github.com/qianchi-zhang/apple-music-to-lastfm/actions/workflows/ci.yml?query=branch%3Amain), sign in to GitHub and download the `browser-extension` artifact. Extract the outer archive, then the extension ZIP inside. You can also build from source as described below. |
+[Download the v0.1.1 extension ZIP](https://github.com/qianchi-zhang/apple-music-to-lastfm/releases/download/v0.1.1/browser-extension.zip) · [Release notes](https://github.com/qianchi-zhang/apple-music-to-lastfm/releases/tag/v0.1.1) · [SHA-256 checksum](https://github.com/qianchi-zhang/apple-music-to-lastfm/releases/download/v0.1.1/SHA256SUMS)
+
+This public preview includes recording engine **0.3.128**. After installation, Chrome lists the extension as **Apple Music Scrobbler**.
 
 ## Get started
 
 You’ll need Chrome 103 or later and your own Apple Music, Cloudflare and Last.fm accounts. The extension uses Chinese labels, included here for the buttons you’ll need.
 
-1. **Install the extension.** Extract `browser-extension.zip` from your chosen build. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked** and select the `browser-extension` folder containing `manifest.json`.
+1. **Install the extension.** Extract the downloaded `browser-extension.zip`. Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked** and select the `browser-extension` folder containing `manifest.json`.
 2. **Deploy your Worker.** Open the extension and connect Cloudflare. Scope your API token to the account that will host the Worker. Grant **Workers KV Storage (Edit)**, **Workers Scripts (Edit)** and **Account Settings (Read)**. [Token setup guide (中文)](docs/cloudflare-token.md)
 3. **Connect your music accounts.** Open one Apple Music web player tab in the same Chrome profile and sign in. Return to the extension to connect Apple Music. Create a Last.fm API application using the callback URL shown in the extension, enter your API Key and Shared Secret, then authorize the connection on Last.fm.
 4. **Scrobble your first track.** Check the Last.fm username on the setup screen, click **开始自动记录** (start recording) and play a new song. The first run uses your current history as its starting point. Earlier plays are skipped.
